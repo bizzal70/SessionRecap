@@ -1,0 +1,5 @@
+<Bindings>
+	<Binding name="SESSIONRECAP_WINDOW" header="SESSIONRECAP" category="ADDONS">
+		SessionRecap_ToggleWindow()
+	</Binding>
+</Bindings>

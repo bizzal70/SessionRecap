@@ -16,7 +16,8 @@ A running tally of your play session: time, money, experience, quests, loot and 
 
 - Per character: `SessionRecapCharDB.current` (the session in progress) and `.history` (up to 10 ended sessions, newest first). Account-wide: `SessionRecapDB` holds settings only.
 - A session carries on across a login or reload if its `last` timestamp is within `SESSION_GAP` (15 minutes); otherwise it is filed (if at least 2 minutes long) and a new one starts. `last` is refreshed on every tallied event and by a 30-second ticker.
-- Money: differences in `GetMoney` on `PLAYER_MONEY`, rises and falls kept apart. Experience: differences in `UnitXP` on `PLAYER_XP_UPDATE`; when `UnitLevel` has risen, the rest of the old level plus the new level's progress. Quests: `QUEST_TURNED_IN`. Deaths: `PLAYER_DEAD`.
+- Time played (`ns.Seconds`) = last - start - `away`. `Touch()` (events, the 30 s ticker, the open window every second) adds the time since the last beat to `session.away` while `UnitIsAFK("player")`; logging back in within the gap adds the minutes logged out (since 0.4.0). `ns.MoneyPerHour` = net over time played, after 5 minutes.
+- Money: differences in `GetMoney` on `PLAYER_MONEY`, rises and falls kept apart. Experience: differences in `UnitXP` on `PLAYER_XP_UPDATE` only (PLAYER_LEVEL_UP is not handled since 0.4.0); a level-up is `UnitLevel` risen OR `UnitXP` below the last value, counted as the rest of the old level plus the new level's progress, and `lastLevel` is moved up by one when the experience showed it first so the level number catching up later isn't counted again. Quests: `QUEST_TURNED_IN`. Deaths: `PLAYER_DEAD`.
 - Gathering: `UNIT_SPELLCAST_SUCCEEDED` for the player with a spell named "Mining", "Herb Gathering" / "Herbalism" or "Skinning" (the first three confirmed on Forever by GatherLog).
 - Loot: `CHAT_MSG_LOOT` matched against patterns built from the game's own `LOOT_ITEM_SELF`, `LOOT_ITEM_SELF_MULTIPLE`, `LOOT_ITEM_PUSHED_SELF` and `LOOT_ITEM_PUSHED_SELF_MULTIPLE` strings, so it follows the client's language; the item name is the bracketed part of the link.
 - Every tally handler runs under `pcall`.
@@ -38,6 +39,10 @@ Everything below, unless marked verified, comes from community sources during th
 - Secret values (Midnight combat restrictions) are active. In combat, `UnitHealth`, aura data, and some names and booleans can be secret: arithmetic, comparison, and printing fail. Guard with `issecretvalue`, and pass values straight to widgets (`StatusBar:SetValue`, `Cooldown:SetCooldownFromDurationObject`) instead of doing Lua math. Combat-log parsing is not available.
 - Check `InCombatLockdown()` before touching protected frames and defer to `PLAYER_REGEN_ENABLED`.
 - SavedVariables: initialise in `ADDON_LOADED`. Early beta builds reportedly wrote them but did not read them back; on build 70338 they are read back (confirmed in game 2026-10-11).
+
+## 0.4.0 window and settings (2026-11-28)
+
+- Window: "Money an hour" row; time shows "(N away)"; New session press-twice (`ns.PressNewSession`, 4 s); two setting ticks along the bottom (greet, minimapButton; `ns.WindowTicks()`); scales to fit the screen after each height change; position per character in `SessionRecapCharDB.windowPosition` (unchanged). Settings canvas "SessionRecap" with "Open SessionRecap". `Bindings.xml`: SESSIONRECAP_WINDOW calls `SessionRecap_ToggleWindow()`.
 
 ## Controller B closes windows (2026-11-22)
 

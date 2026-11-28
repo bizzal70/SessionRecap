@@ -1,5 +1,16 @@
 # SessionRecap
 
+## 0.4.0
+
+- **Fixed: time away no longer counts as play time.** While the game has you marked away (/afk, or by itself after a few idle minutes), and the minutes logged out between two logins of the same session, are kept apart. The window shows them beside the time played, and the hourly figures use only the time played.
+- **Fixed: a level-up can no longer be counted twice.** When the game showed the new level's experience a moment before the new level number, the next update could add a whole extra level's worth of experience.
+- **New: money an hour,** in the window and in `/session report`.
+- **New Session asks you to press it twice,** so a stray click doesn't end the session.
+- **Settings in the window, no typing needed:** the line in chat when you log in, and the minimap button.
+- The window shrinks to fit a small screen.
+- SessionRecap is listed in Esc > Options > AddOns, and has a key binding to open the window (Options > Keybindings > AddOns).
+- `/session debug` now starts with the version and the time away, for bug reports.
+
 ## 0.3.5
 
 - **Controller:** when a fight starts, B goes straight back to its usual job, even with a SessionRecap window open (it used to stay on closing the window until the fight ended). It closes the window again once the fight is over.

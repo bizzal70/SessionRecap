@@ -25,6 +25,8 @@ local GATHERS = {
 }
 ns.GATHER_ORDER = { "ore", "herbs", "skins" }
 
+ns.ISSUES = "github.com/bizzal70/SessionRecap/issues"
+
 local settingsDefaults = {
     -- Whether to say one line about the previous session at login.
     greet = true,
@@ -107,8 +109,11 @@ local function NewSession()
         quests = 0, deaths = 0, loot = {}, lootLinks = {}, gathers = {} }
 end
 
+-- Time played: from the start to the last activity, less the time spent
+-- away (marked away by the game, or logged out between two logins of the
+-- same session).
 function ns.Seconds(session)
-    return math.max(0, (session.last or session.start) - session.start)
+    return math.max(0, (session.last or session.start) - session.start - (session.away or 0))
 end
 
 -- Files the session that has ended in the history, if it was long enough
@@ -139,9 +144,27 @@ local function ReadBaselines()
     lastLevel = Usable(level) and level or nil
 end
 
-local function Touch()
-    ns.char.current.last = time()
+-- Whether the game has the player marked away (/afk, or by itself after
+-- a few idle minutes).
+local function IsAway()
+    if not UnitIsAFK then return false end
+    local ok, away = pcall(UnitIsAFK, "player")
+    return ok and Usable(away) and away and true or false
 end
+
+-- Moves the session's end up to now. Time since the last beat while the
+-- game has the player marked away is kept apart, so it isn't play time.
+local lastBeat
+local function Touch()
+    local now, session = time(), ns.char.current
+    local from = math.max(lastBeat or now, session.start)
+    if now > from and IsAway() then
+        session.away = (session.away or 0) + (now - from)
+    end
+    lastBeat = now
+    session.last = now
+end
+ns.Touch = Touch
 
 local handlers = {}
 
@@ -167,20 +190,26 @@ function handlers.PLAYER_XP_UPDATE()
     local session = ns.char.current
     if lastXP and lastXPMax and lastLevel then
         local gained
-        if level > lastLevel then
+        -- A level gained shows as a higher level, or as experience starting
+        -- again from near zero. The game can show the new experience a
+        -- moment before the new level; whichever shows first counts the
+        -- level, and only once.
+        local levelUp = level > lastLevel or xp < lastXP
+        if levelUp then
             -- The rest of the old level, plus what is already in the new one.
             gained = (lastXPMax - lastXP) + xp
-            session.levels = session.levels + (level - lastLevel)
+            session.levels = session.levels + math.max(1, level - lastLevel)
         else
             gained = xp - lastXP
         end
         if gained > 0 then
             session.xp = session.xp + gained
         end
+        -- When the experience showed it first, the level is still catching up.
+        level = math.max(level, lastLevel + (levelUp and 1 or 0))
     end
     lastXP, lastXPMax, lastLevel = xp, xpMax, level
 end
-handlers.PLAYER_LEVEL_UP = handlers.PLAYER_XP_UPDATE
 
 function handlers.QUEST_TURNED_IN()
     ns.char.current.quests = ns.char.current.quests + 1
@@ -244,6 +273,11 @@ end
 -- Says what the game has sent this login, to explain an empty count.
 local function PrintDebug()
     if not lootPatterns then BuildLootPatterns() end
+    local version = C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(addonName, "Version") or "?"
+    local session = ns.char.current
+    ns.Print(("version %s; this session %s played, %s away; %d earlier sessions; login line %s, minimap button %s."):format(
+        tostring(version), ns.Duration(ns.Seconds(session)), ns.Duration(session.away or 0), #ns.char.history,
+        ns.db.greet and "on" or "off", ns.db.minimapButton and "on" or "off"))
     ns.Print(("Money changes seen: %d (%d hidden by the game). Money now: %s."):format(
         seen.money, seen.moneyHidden, Usable(GetMoney()) and ns.Money(GetMoney()) or "hidden"))
     ns.Print(("Loot lines seen: %d (%d hidden, %d counted). Loot patterns: %d."):format(
@@ -293,7 +327,14 @@ function ns.XPPerHour(session)
     return session.xp / seconds * 3600
 end
 
--- One line summing a session up.
+-- Money gained (or lost, below zero) per hour over the session, or nil
+-- before 5 minutes or while it's even.
+function ns.MoneyPerHour(session)
+    local seconds, net = ns.Seconds(session), session.earned - session.spent
+    if seconds < 300 or net == 0 then return end
+    return net / seconds * 3600
+end
+
 -- Seconds until the next level at this session's pace, or nil while there
 -- is no pace yet.
 function ns.TimeToLevel(session, xp, xpMax)
@@ -302,6 +343,7 @@ function ns.TimeToLevel(session, xp, xpMax)
     return (xpMax - xp) / rate * 3600
 end
 
+-- One line summing a session up.
 function ns.OneLine(session)
     local parts = { ns.Duration(ns.Seconds(session)) }
     local net = session.earned - session.spent
@@ -326,7 +368,9 @@ local function PrintReport()
     local session = ns.char.current
     ns.Print("This session: " .. ns.OneLine(session) .. ".")
     if session.earned > 0 or session.spent > 0 then
-        ns.Print(("Money: %s in, %s out."):format(ns.Money(session.earned), ns.Money(session.spent)))
+        local perHour = ns.MoneyPerHour(session)
+        ns.Print(("Money: %s in, %s out%s."):format(ns.Money(session.earned), ns.Money(session.spent),
+            perHour and ((", %s %s an hour"):format(perHour >= 0 and "up" or "down", ns.Money(perHour))) or ""))
     end
     local rate = ns.XPPerHour(session)
     if rate then
@@ -343,6 +387,9 @@ local function PrintReport()
     if session.deaths > 0 then
         ns.Print(("Deaths: %d."):format(session.deaths))
     end
+    if (session.away or 0) >= 60 then
+        ns.Print(("Away (not counted as play time): %s."):format(ns.Duration(session.away)))
+    end
 end
 
 SLASH_SESSIONRECAP1 = "/session"
@@ -357,6 +404,7 @@ SlashCmdList.SESSIONRECAP = function(msg)
     elseif command == "new" then
         ns.StartNewSession()
         ReadBaselines()
+        lastBeat = time()
         ns.Print("Started a new session.")
         ns.RefreshWindow()
     elseif command == "button" then
@@ -374,8 +422,15 @@ SlashCmdList.SESSIONRECAP = function(msg)
         ns.Print("/session new - start a new session now")
         ns.Print("/session greet - a line about your session when you log in, on or off")
         ns.Print("/session button - show or hide the minimap button")
-        ns.Print("/session debug - what the game has reported this login")
+        ns.Print("/session debug - version and what the game has reported this login, for a bug report at " .. ns.ISSUES)
     end
+end
+
+-- Key binding (Options > Keybindings > AddOns).
+BINDING_HEADER_SESSIONRECAP = "SessionRecap"
+BINDING_NAME_SESSIONRECAP_WINDOW = "Open the session window"
+function SessionRecap_ToggleWindow()
+    ns.ToggleWindow()
 end
 
 -- Entry in the minimap's addon list.
@@ -415,7 +470,13 @@ frame:SetScript("OnEvent", function(self, event, ...)
                 line = "Counting this session."
             end
         else
-            -- Back within a few minutes: the same session carries on.
+            -- Back within a few minutes: the same session carries on. The
+            -- minutes logged out weren't play time.
+            local now = time()
+            if now > (current.last or current.start) then
+                current.away = (current.away or 0) + (now - (current.last or current.start))
+            end
+            lastBeat = now
             Touch()
             line = "Carrying on this session, " .. ns.Duration(ns.Seconds(current)) .. " so far."
         end

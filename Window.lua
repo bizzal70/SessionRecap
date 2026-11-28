@@ -11,6 +11,8 @@ local HEADER_HEIGHT = 38
 local PADDING = 14
 local LINE = 20
 local LOOT_ROWS, HISTORY_ROWS = 8, 5
+local FOOTER = 30           -- the settings along the bottom
+local ARM_TIME = 4          -- seconds New session waits for its second press
 
 -- The figures shown for the current session, top to bottom.
 local STATS = {
@@ -18,8 +20,9 @@ local STATS = {
     { key = "earned", label = "Money in" },
     { key = "spent", label = "Money out" },
     { key = "net", label = "Net" },
+    { key = "moneyRate", label = "Money an hour" },
     { key = "xp", label = "Experience" },
-    { key = "rate", label = "Per hour" },
+    { key = "rate", label = "Experience an hour" },
     { key = "levels", label = "Levels gained" },
     { key = "quests", label = "Quests handed in" },
     { key = "gathered", label = "Gathered" },
@@ -31,6 +34,8 @@ local window
 local statValues, lootLabels, historyLabels = {}, {}, {}
 local xpBar, restedBar, levelText, paceText
 local historyTop
+local newButton, newLabel, newArmedAt
+local ticks = {}
 
 local function Fill(frame, r, g, b, a)
     local texture = frame:CreateTexture(nil, "BACKGROUND")
@@ -71,7 +76,16 @@ end
 -- What each figure reads for a session.
 local function StatText(key, session)
     if key == "time" then
-        return ns.Duration(ns.Seconds(session))
+        local text = ns.Duration(ns.Seconds(session))
+        if (session.away or 0) >= 60 then
+            text = text .. GREY .. "  (" .. ns.Duration(session.away) .. " away)|r"
+        end
+        return text
+    elseif key == "moneyRate" then
+        local perHour = ns.MoneyPerHour(session)
+        if not perHour then return GREY .. "-|r" end
+        if perHour > 0 then return "|cff50d050+" .. ns.CoinText(perHour) .. "|r" end
+        return "|cffff5050-" .. ns.CoinText(perHour) .. "|r"
     elseif key == "earned" then
         if session.earned == 0 then return GREY .. "0|r" end
         return "|cff50d050" .. ns.CoinText(session.earned) .. "|r"
@@ -178,9 +192,76 @@ local function Refresh()
         historyLabels[index]:SetText(past and (date("%d %b", past.start) .. ":  " .. ns.OneLine(past))
             or (index == 1 and (GREY .. "No earlier sessions on this character yet.|r") or ""))
     end
-    -- The window ends just below the last line of history.
-    window:SetHeight(-historyTop + 2 + math.max(shown, 1) * LINE + 16 + PADDING)
+    -- The window ends just below the last line of history and the settings.
+    local height = -historyTop + 2 + math.max(shown, 1) * LINE + 16 + PADDING + FOOTER
+    window:SetHeight(height)
+    -- Never bigger than the screen (a handheld's small one, say).
+    local screenWidth, screenHeight = UIParent:GetWidth(), UIParent:GetHeight()
+    if screenWidth and screenHeight and screenWidth > 0 and screenHeight > 0 then
+        window:SetScale(math.min(1, screenWidth * 0.95 / WIDTH, screenHeight * 0.92 / height))
+    end
+    for _, tick in ipairs(ticks) do tick.Refresh() end
 end
+
+-- New session: the first press asks, the second starts it.
+local function ResetNewButton()
+    newArmedAt = nil
+    if newLabel then
+        newLabel:SetText("New session")
+        newLabel:SetTextColor(1, 1, 1)
+        newButton:SetWidth(104)
+    end
+end
+
+function ns.PressNewSession()
+    if newArmedAt and time() - newArmedAt <= ARM_TIME then
+        ResetNewButton()
+        SlashCmdList.SESSIONRECAP("new")
+        return true
+    end
+    newArmedAt = time()
+    newLabel:SetText("Press again to start a new one")
+    newLabel:SetTextColor(1, 0.82, 0.3)
+    newButton:SetWidth(200)
+    local armed = newArmedAt
+    if C_Timer and C_Timer.After then
+        C_Timer.After(ARM_TIME + 0.1, function() if newArmedAt == armed then ResetNewButton() end end)
+    end
+    return false
+end
+
+-- A setting with a tick box along the bottom of the window.
+local function Tick(x, text, key, after)
+    local row = CreateFrame("Button", nil, window)
+    row:SetSize(240, 22)
+    row:SetPoint("BOTTOMLEFT", x, 8)
+    local hover = row:CreateTexture(nil, "HIGHLIGHT")
+    hover:SetAllPoints()
+    hover:SetColorTexture(1, 1, 1, 0.07)
+    local box = CreateFrame("Frame", nil, row)
+    box:SetSize(14, 14)
+    box:SetPoint("LEFT", 2, 0)
+    Fill(box, 0, 0, 0, 0.5)
+    Outline(box, 0.7)
+    local mark = box:CreateTexture(nil, "ARTWORK")
+    mark:SetPoint("TOPLEFT", 3, -3)
+    mark:SetPoint("BOTTOMRIGHT", -3, 3)
+    mark:SetColorTexture(ACCENT_R, ACCENT_G, ACCENT_B, 1)
+    local label = Label(row, "GameFontHighlightSmall")
+    label:SetPoint("LEFT", box, "RIGHT", 8, 0)
+    label:SetText(text)
+    row.key = key
+    function row.Refresh() mark:SetShown(ns.db[key] and true or false) end
+    row:SetScript("OnClick", function()
+        ns.db[key] = not ns.db[key]
+        if after then after() end
+        row.Refresh()
+    end)
+    ticks[#ticks + 1] = row
+    return row
+end
+
+function ns.WindowTicks() return ticks end
 
 local function CreateWindow()
     window = CreateFrame("Frame", addonName .. "Window", UIParent)
@@ -238,7 +319,7 @@ local function CreateWindow()
     close:SetScript("OnClick", function() window:Hide() end)
 
     -- Starts a fresh session; the one in progress goes to the history.
-    local newButton = CreateFrame("Button", nil, header)
+    newButton = CreateFrame("Button", nil, header)
     newButton:SetSize(104, 24)
     newButton:SetPoint("RIGHT", close, "LEFT", -4, 0)
     Fill(newButton, 1, 1, 1, 0.07)
@@ -246,10 +327,11 @@ local function CreateWindow()
     local newHover = newButton:CreateTexture(nil, "HIGHLIGHT")
     newHover:SetAllPoints()
     newHover:SetColorTexture(1, 1, 1, 0.12)
-    local newLabel = Label(newButton, "GameFontHighlightSmall", "CENTER")
+    newLabel = Label(newButton, "GameFontHighlightSmall", "CENTER")
     newLabel:SetPoint("CENTER")
     newLabel:SetText("New session")
-    newButton:SetScript("OnClick", function() SlashCmdList.SESSIONRECAP("new") end)
+    newButton:SetScript("OnClick", function() ns.PressNewSession() end)
+    window.newButton = newButton
 
     local top = -(HEADER_HEIGHT + 14)
     Heading("THIS SESSION", PADDING, top)
@@ -314,13 +396,16 @@ local function CreateWindow()
         historyLabels[index] = line
     end
 
+    Tick(PADDING, "A line in chat when you log in", "greet")
+    Tick(PADDING + 260, "Minimap button", "minimapButton", function() ns.UpdateMinimapButton() end)
+
     -- The clock keeps running while the window is open.
     local elapsedTotal = 0
     window:SetScript("OnUpdate", function(_, elapsed)
         elapsedTotal = elapsedTotal + elapsed
         if elapsedTotal < 1 then return end
         elapsedTotal = 0
-        ns.char.current.last = time()
+        ns.Touch()
         Refresh()
     end)
 end
@@ -330,7 +415,8 @@ function ns.ToggleWindow()
     if window:IsShown() then
         window:Hide()
     else
-        ns.char.current.last = time()
+        ns.Touch()
+        ResetNewButton()
         Refresh()
         window:Show()
     end
@@ -342,3 +428,29 @@ function ns.RefreshWindow()
         Refresh()
     end
 end
+
+-- Listed in the game's own Options > AddOns, with a button that opens the
+-- window, where the settings are: that's where many players look first.
+local function RegisterSettings()
+    if not (Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory) then return end
+    local panel = CreateFrame("Frame")
+    local title = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+    title:SetPoint("TOPLEFT", 16, -16)
+    title:SetText("SessionRecap")
+    local text = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    text:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -8)
+    text:SetWidth(520)
+    text:SetJustifyH("LEFT")
+    text:SetText("A running tally of your play session: time, money, experience, quests, loot and gathering. The settings are along the bottom of its window.")
+    local open = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+    open:SetSize(220, 26)
+    open:SetPoint("TOPLEFT", text, "BOTTOMLEFT", 0, -12)
+    open:SetText("Open SessionRecap")
+    open:SetScript("OnClick", function()
+        if SettingsPanel and SettingsPanel.IsShown and SettingsPanel:IsShown() and HideUIPanel then pcall(HideUIPanel, SettingsPanel) end
+        if not (window and window:IsShown()) then ns.ToggleWindow() end
+    end)
+    local category = Settings.RegisterCanvasLayoutCategory(panel, "SessionRecap")
+    Settings.RegisterAddOnCategory(category)
+end
+pcall(RegisterSettings)

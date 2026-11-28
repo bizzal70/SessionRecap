@@ -72,6 +72,9 @@ check(ns.Seconds(s) == 1800 and ns.XPPerHour(s) == 1900, "experience per hour co
 check(ns.OneLine(s) == "30 min, up 21s, 950 experience, 1 level, 2 quests, 2 ore, 1 herbs, 3 skins", "the one-line summary: " .. ns.OneLine(s))
 SlashCmdList.SESSIONRECAP("report")
 check(PRINTED[#PRINTED]:find("Deaths: 1.", 1, true) ~= nil, "/session report sums the session up in chat")
+check(ns.MoneyPerHour(s) == 4200, "money an hour comes from the net over the time played")
+local reported = table.concat(PRINTED, " | ")
+check(reported:find("Money: 26s in, 5s out, up 42s an hour.", 1, true), "and the report says it")
 
 -- a value the game withholds
 local SECRET = {}
@@ -95,7 +98,7 @@ local texts, raw = {}, {}
 for _, f in ipairs(Frames()) do
     if rawget(f, "__text") then texts[Plain(f.__text)] = f; raw[f.__text] = f end
 end
-check(texts["30 min"] and texts["26s"] and texts["5s"] and texts["+21s"] and texts["950"] and texts["1,900"] and texts["2 ore, 1 herbs, 3 skins"], "it shows the session's figures")
+check(texts["30 min"] and texts["26s"] and texts["5s"] and texts["+21s"] and texts["+42s"] and texts["950"] and texts["1,900"] and texts["2 ore, 1 herbs, 3 skins"], "it shows the session's figures")
 check(raw["|cff50d050+21|TInterface\\MoneyFrame\\UI-SilverIcon:0:0:2:0|t|r"] and raw["|cffff7060" .. "5|TInterface\\MoneyFrame\\UI-SilverIcon:0:0:2:0|t|r"], "money shows with coin pictures, money in green and money out red")
 check(ns.CoinText(1234567) == "123|TInterface\\MoneyFrame\\UI-GoldIcon:0:0:2:0|t 45|TInterface\\MoneyFrame\\UI-SilverIcon:0:0:2:0|t 67|TInterface\\MoneyFrame\\UI-CopperIcon:0:0:2:0|t", "coins are written gold, silver, copper")
 local ore = texts["Copper Ore"]
@@ -124,7 +127,8 @@ clock = clock + 300
 local printedBefore = #PRINTED
 Fire("PLAYER_LOGIN")
 check(ns.char.current == s and #ns.char.history == 0, "logging back in within a few minutes carries on the same session")
-check(#PRINTED == printedBefore + 1 and PRINTED[#PRINTED]:find("Carrying on this session, 35 min so far.", 1, true) ~= nil, "and says so in one line at login: " .. PRINTED[#PRINTED])
+check(#PRINTED == printedBefore + 1 and PRINTED[#PRINTED]:find("Carrying on this session, 30 min so far.", 1, true) ~= nil,
+    "and says so in one line at login; the minutes logged out aren't play time: " .. PRINTED[#PRINTED])
 clock = clock + 3 * 3600
 printedBefore = #PRINTED
 Fire("PLAYER_LOGIN")
@@ -136,13 +140,12 @@ clock = clock + 30
 SlashCmdList.SESSIONRECAP("new")
 check(#ns.char.history == 1, "a session of a few seconds is not worth keeping")
 clock = clock + 600; ME.money = 20000; Fire("PLAYER_MONEY")
-for _, f in ipairs(Frames()) do
-    local label = nil
-    if f.__scripts.OnClick and f ~= SessionRecapWindow and f ~= SessionRecapMinimapButton then
-        f.__scripts.OnClick(f)
-    end
-end
-check(#ns.char.history == 2 and ns.char.history[1].earned == 7900, "the New session button files the session in progress")
+local newButton = SessionRecapWindow.newButton
+newButton.__scripts.OnClick(newButton)
+check(#ns.char.history == 1, "the New session button asks first")
+newButton.__scripts.OnClick(newButton)
+check(#ns.char.history == 2 and ns.char.history[1].earned == 7900, "and on the second press files the session in progress")
+SessionRecapWindow:Hide()
 SlashCmdList.SESSIONRECAP("")
 check(SessionRecapWindow:IsShown(), "and the window can be opened again afterwards")
 SessionRecapWindow.__scripts.OnUpdate(SessionRecapWindow, 1.5)
@@ -222,3 +225,43 @@ do
     check(bound[w] == "PAD2", "and borrowed again once the fight is over")
     w:Hide(); w.__scripts.OnHide(w)
 end
+
+-- 0.4.0: away time, a level-up the game shows in two steps, the settings
+-- in the window, binding, debug.
+UnitXP = function() return ME.xp end
+UnitIsAFK = function() return ME.afk end
+ME.money = 50000; Fire("PLAYER_MONEY")
+ns.StartNewSession()
+local fresh = ns.char.current
+clock = clock + 600; ns.Touch()
+ME.afk = true
+for _ = 1, 40 do clock = clock + 30; ns.Touch() end
+ME.afk = false
+clock = clock + 600; ns.Touch()
+check(fresh.away == 1200 and ns.Seconds(fresh) == 1200, "time marked away is not play time: " .. ns.Seconds(fresh))
+ME.money = 62000; Fire("PLAYER_MONEY")
+check(ns.MoneyPerHour(fresh) == 12000 * 3, "so money and experience an hour use only the time played")
+
+ME.level, ME.xp, ME.xpMax = 10, 900, 1000; Fire("PLAYER_XP_UPDATE")
+local xpBefore, levelsBefore = fresh.xp, fresh.levels
+-- The new experience shows first; the level number catches up later.
+ME.level, ME.xp, ME.xpMax = 10, 40, 1100; Fire("PLAYER_XP_UPDATE")
+check(fresh.xp == xpBefore + 100 + 40 and fresh.levels == levelsBefore + 1, "a level-up is counted when the experience starts again")
+ME.level, ME.xp = 11, 90; Fire("PLAYER_XP_UPDATE")
+check(fresh.xp == xpBefore + 190 and fresh.levels == levelsBefore + 1, "and not again when the level number catches up")
+ME.level, ME.xp = 12, 30; Fire("PLAYER_XP_UPDATE")
+check(fresh.xp == xpBefore + 190 + 1010 + 30 and fresh.levels == levelsBefore + 2, "the next level counts as usual")
+
+if not SessionRecapWindow:IsShown() then SlashCmdList.SESSIONRECAP("") end
+SessionRecapWindow.__scripts.OnUpdate(SessionRecapWindow, 1.5)
+local ticks = ns.WindowTicks()
+check(#ticks == 2, "the window has the two settings along the bottom")
+local greetBefore = ns.db.greet
+for _, t in ipairs(ticks) do if t.key == "greet" then t.__scripts.OnClick(t) end end
+check(ns.db.greet == not greetBefore, "ticking one changes it")
+check(BINDING_NAME_SESSIONRECAP_WINDOW and type(SessionRecap_ToggleWindow) == "function", "a key binding opens the window")
+printedBefore = #PRINTED
+SlashCmdList.SESSIONRECAP("debug")
+check(PRINTED[printedBefore + 1]:find("version", 1, true) and PRINTED[printedBefore + 1]:find("20 min away", 1, true),
+    "/session debug starts with the version and the time away: " .. PRINTED[printedBefore + 1])
+

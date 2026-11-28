@@ -6,8 +6,8 @@ A running tally of your play session: time, money, experience, quests, loot and 
 
 SessionRecap keeps count while you play, so at any point you can see how the session is going:
 
-- time played
-- money in, money out, and the difference
+- time played (time marked away, and time logged out between two logins, isn't counted)
+- money in, money out, the difference, and money an hour
 - experience gained, experience per hour, and a level bar with how long the rest of the level will take at this pace
 - levels gained, quests handed in, deaths
 - what you gathered (ore, herbs, skins)
@@ -17,7 +17,7 @@ It also keeps your last ten sessions on each character, to compare against.
 
 ## Using it
 
-Type `/session` (or `/recap`), or click the pocket-watch button on the minimap, to open the window. The figures update as you play. Counting starts by itself when you log in, with one line in chat to say so.
+Type `/session` (or `/recap`), click the pocket-watch button on the minimap, or set a key in Options > Keybindings > AddOns, to open the window. The figures update as you play. Counting starts by itself when you log in, with one line in chat to say so. **New session** in the window asks you to press it twice. The settings are along the bottom of the window (the line in chat at login, the minimap button); SessionRecap is also in Esc > Options > AddOns. The window shrinks to fit a small screen such as the Legion Go, ROG Ally or Steam Deck.
 
 | Command | What it does |
 |---|---|
@@ -26,11 +26,11 @@ Type `/session` (or `/recap`), or click the pocket-watch button on the minimap, 
 | `/session new` | Start a new session now |
 | `/session greet` | The line about your session when you log in, on or off |
 | `/session button` | Show or hide the minimap button |
-| `/session debug` | What the game has reported this login, to explain a count that stays at zero |
+| `/session debug` | The version and what the game has reported this login, to explain a count that stays at zero; paste it in an [issue](https://github.com/bizzal70/SessionRecap/issues) |
 
 ## What counts as a session
 
-A session belongs to one character. Logging out and back in, or reloading the interface, within 15 minutes carries on the same session. After a longer break a new one starts, and you get one line in chat about the last one.
+A session belongs to one character. Logging out and back in, or reloading the interface, within 15 minutes carries on the same session (the minutes logged out aren't counted as play time). After a longer break a new one starts, and you get one line in chat about the last one.
 
 ## Good to know
 
