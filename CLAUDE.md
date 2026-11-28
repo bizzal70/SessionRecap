@@ -40,6 +40,10 @@ Everything below, unless marked verified, comes from community sources during th
 - Check `InCombatLockdown()` before touching protected frames and defer to `PLAYER_REGEN_ENABLED`.
 - SavedVariables: initialise in `ADDON_LOADED`. Early beta builds reportedly wrote them but did not read them back; on build 70338 they are read back (confirmed in game 2026-10-11).
 
+## 0.6.1 other languages (2026-11-28)
+
+- `GATHER_IDS` (2575 Mining, 2366 Herb Gathering, 8613 Skinning; original-game IDs, unverified on Forever): `AddLocalGathers()` runs at the top of the cast handler and ADDS the client's `C_Spell.GetSpellName(id)` (pcall) as extra `GATHERS` keys, never replacing the English ones; an ID that gives nothing is retried on the next cast (names load late). English clients behave as before.
+
 ## 0.6.0 flying (2026-11-28)
 
 - `ns.FlightTick(seconds)` on a 1 s ticker (started at PLAYER_LOGIN): while `UnitOnTaxi("player")`, adds to `session.flying` and today's `flying`; a false-to-true change counts a flight (`flights`). Window row "Flying", report line, `ns.DayLine` "N flying" from a minute up. Today's `seconds` from `Touch()` is capped at 120 s a beat.

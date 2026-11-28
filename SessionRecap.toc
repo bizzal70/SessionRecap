@@ -2,7 +2,7 @@
 ## Title: SessionRecap
 ## Notes: A running tally of your play session: time, money, experience, quests, loot, gathering and flying. Type /session.
 ## Author: bizzal70
-## Version: 0.6.0
+## Version: 0.6.1
 ## SavedVariables: SessionRecapDB
 ## SavedVariablesPerCharacter: SessionRecapCharDB
 ## IconTexture: Interface\Icons\INV_Misc_PocketWatch_01

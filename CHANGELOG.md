@@ -1,5 +1,9 @@
 # SessionRecap
 
+## 0.6.1
+
+- Works on non-English game clients too: mining, herb gathering and skinning are now counted when the game calls them by another name (German "Bergbau", "Kräutersammeln", "Kürschnerei" and so on). Nothing changes on an English client.
+
 ## 0.6.0
 
 - **New: time spent flying.** Time on flight paths is counted, with how many flights: a **Flying** row in the window ("12 min (3 flights)"), a line in `/session report`, and in the Today tab and `/session today`. It needs no other addon (FDR, if you have it, times each route as before).

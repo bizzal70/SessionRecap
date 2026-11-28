@@ -344,3 +344,31 @@ do
     check(found, "and the window shows it")
 end
 
+
+-- A German client: the gathering casts have German names. They are found
+-- through the spell IDs and counted beside the English names.
+do
+    local englishGetSpellName = C_Spell.GetSpellName
+    C_Spell.GetSpellName = function() error("broken") end
+    check(pcall(ns.AddLocalGathers), "a spell lookup that fails is skipped without an error")
+    local cached = false
+    local GERMAN = { [2575] = "Bergbau", [2366] = "Kräutersammeln", [8613] = "Kürschnerei",
+                     [21] = "Bergbau", [22] = "Kräutersammeln", [23] = "Kürschnerei", [24] = "Feuerball" }
+    C_Spell.GetSpellName = function(id)
+        -- Like the real client, names can be missing until they are cached.
+        if not cached and (id == 2575 or id == 2366 or id == 8613) then return nil end
+        return GERMAN[id] or englishGetSpellName(id)
+    end
+    ns.StartNewSession()
+    local session = ns.char.current
+    Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 21)
+    check((session.gathers.ore or 0) == 0, "a German name the client has not given yet is not counted")
+    cached = true
+    for _, id in ipairs({ 21, 21, 22, 23, 23, 24 }) do Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", id) end
+    check(session.gathers.ore == 2 and session.gathers.herbs == 1 and session.gathers.skins == 2,
+        "on a German client, Bergbau, Kräutersammeln and Kürschnerei are counted")
+    for _, id in ipairs({ 1, 2, 3 }) do Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", id) end
+    check(session.gathers.ore == 3 and session.gathers.herbs == 2 and session.gathers.skins == 3,
+        "and the English names still count")
+    C_Spell.GetSpellName = englishGetSpellName
+end

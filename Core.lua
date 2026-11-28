@@ -25,6 +25,35 @@ local GATHERS = {
 }
 ns.GATHER_ORDER = { "ore", "herbs", "skins" }
 
+-- The same casts by spell ID, so a client in another language is counted
+-- too: the name the client gives each ID is added beside the English ones
+-- (never in their place). The IDs are the original game's and unverified
+-- here; an ID the client doesn't know just adds nothing.
+local GATHER_IDS = {
+    [2575] = "ore",   -- Mining
+    [2366] = "herbs", -- Herb Gathering
+    [8613] = "skins", -- Skinning
+}
+local gatherIDsDone = {}
+
+-- Adds the client's own names for GATHER_IDS. Spell names can be missing
+-- until the game has them cached, so an ID that gives nothing is tried
+-- again next time.
+local function AddLocalGathers()
+    if not (C_Spell and C_Spell.GetSpellName) then return end
+    for id, what in pairs(GATHER_IDS) do
+        if not gatherIDsDone[id] then
+            local ok, name = pcall(C_Spell.GetSpellName, id)
+            if ok and type(name) == "string" and name ~= ""
+                and not (issecretvalue and issecretvalue(name)) then
+                gatherIDsDone[id] = true
+                if GATHERS[name] == nil then GATHERS[name] = what end
+            end
+        end
+    end
+end
+ns.AddLocalGathers = AddLocalGathers
+
 ns.ISSUES = "github.com/bizzal70/SessionRecap/issues"
 
 local settingsDefaults = {
@@ -341,6 +370,7 @@ end
 
 function handlers.UNIT_SPELLCAST_SUCCEEDED(unit, _, spellID)
     if unit ~= "player" or not Usable(spellID) then return end
+    AddLocalGathers()
     local name = C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(spellID)
     local what = Usable(name) and GATHERS[name]
     if what then
