@@ -265,3 +265,51 @@ SlashCmdList.SESSIONRECAP("debug")
 check(PRINTED[printedBefore + 1]:find("version", 1, true) and PRINTED[printedBefore + 1]:find("20 min away", 1, true),
     "/session debug starts with the version and the time away: " .. PRINTED[printedBefore + 1])
 
+-- 0.5.0: today, on all your characters.
+do
+    UnitIsAFK = function() return false end
+    UnitGUID = function() return ME.guid end
+    UnitName = function() return ME.name end
+    UnitClass = function() return "Mage", "MAGE" end
+    ME.guid, ME.name, ME.level = "Player-1-A", "Alyssa", 20
+    ns.db.days = nil
+    ns.Touch()
+    clock = clock + 3600; ns.Touch()
+    ME.money = (type(ME.money) == "number" and ME.money or 0); Fire("PLAYER_MONEY")
+    ME.money = ME.money + 5000; Fire("PLAYER_MONEY")
+    Fire("QUEST_TURNED_IN", 1, 1, 0)
+    local list, total = ns.Today()
+    check(#list == 1 and list[1].name == "Alyssa" and list[1].seconds == 3600 and list[1].earned == 5000 and list[1].quests == 1,
+        "what this character does today is kept: " .. ns.DayLine(list[1]))
+    -- Another character, later the same day (as if logged in on them).
+    ME.guid, ME.name, ME.level = "Player-1-B", "Bob", 35
+    clock = clock + 60; ns.Touch()
+    clock = clock + 7200; ns.Touch()
+    Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 1)
+    list, total = ns.Today()
+    check(#list == 2 and list[1].name == "Bob" and total.seconds == 3600 + 7260 and total.gathered == 1,
+        "every character's day adds up, most played first: " .. ns.DayLine(total))
+    check(ns.DayLine(total):find("^3 h 1 min, up 50s, 1 quest, 1 gathered$"), "in one line: " .. ns.DayLine(total))
+
+    -- The window's tab.
+    if not SessionRecapWindow:IsShown() then SlashCmdList.SESSIONRECAP("") end
+    SessionRecapWindow.todayTab.__scripts.OnClick(SessionRecapWindow.todayTab)
+    check(ns.db.historyView == "today", "the Today tab shows all characters")
+    local found = false
+    for _, f in ipairs(Frames()) do
+        if rawget(f, "__text") and f.__text:find("All characters:", 1, true) and f.__text:find("3 h 1 min", 1, true) then found = true end
+    end
+    check(found, "with the total first")
+    SessionRecapWindow.sessionsTab.__scripts.OnClick(SessionRecapWindow.sessionsTab)
+    check(ns.db.historyView == "sessions", "and Earlier sessions goes back")
+    local before = #PRINTED
+    SlashCmdList.SESSIONRECAP("today")
+    check(PRINTED[before + 1]:find("Today on all your characters: 3 h 1 min", 1, true) and PRINTED[before + 2]:find("Bob (35)", 1, true),
+        "/session today says it in chat")
+    -- Only a week is kept.
+    ns.db.days["2000-01-01"] = {}
+    clock = clock + 86400
+    Fire("QUEST_TURNED_IN", 2, 1, 0)
+    check(ns.db.days["2000-01-01"] == nil and #ns.Today() == 1, "a new day starts fresh, and days over a week old go")
+end
+

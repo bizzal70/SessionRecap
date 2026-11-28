@@ -152,14 +152,106 @@ local function IsAway()
     return ok and Usable(away) and away and true or false
 end
 
+---------------------------------------------------------------------------
+-- Today, on all your characters
+---------------------------------------------------------------------------
+
+-- Account-wide, so every character can see the others:
+-- SessionRecapDB.days["2026-11-28"][characterKey] = { name, class, level,
+-- seconds, earned, spent, xp, levels, quests, deaths, gathered }.
+local KEEP_DAYS = 7
+
+function ns.DayKey(when) return date("%Y-%m-%d", when or time()) end
+
+local function TodayEntry()
+    local guid = UnitGUID and UnitGUID("player")
+    if not Usable(guid) then return nil end
+    ns.db.days = type(ns.db.days) == "table" and ns.db.days or {}
+    local key = ns.DayKey()
+    local day = ns.db.days[key]
+    if not day then
+        day = {}
+        ns.db.days[key] = day
+        -- Only the last week is kept.
+        local cutoff = ns.DayKey(time() - KEEP_DAYS * 86400)
+        for old in pairs(ns.db.days) do
+            if old < cutoff then ns.db.days[old] = nil end
+        end
+    end
+    local entry = day[guid]
+    if not entry then
+        entry = { seconds = 0, earned = 0, spent = 0, xp = 0, levels = 0, quests = 0, deaths = 0, gathered = 0 }
+        day[guid] = entry
+    end
+    local name, level = UnitName and UnitName("player"), UnitLevel and UnitLevel("player")
+    if Usable(name) then entry.name = name end
+    if Usable(level) then entry.level = level end
+    local _, class = UnitClass and UnitClass("player")
+    if Usable(class) then entry.class = class end
+    return entry
+end
+
+-- Adds to the playing character's figures for today.
+function ns.AddToday(field, amount)
+    if not ns.db or not amount or amount == 0 then return end
+    local entry = TodayEntry()
+    if entry then entry[field] = (entry[field] or 0) + amount end
+end
+
+-- Today's figures: every character's entry, most played first, and the
+-- totals over them (as one entry).
+function ns.Today(dayKey)
+    local day = ns.db.days and ns.db.days[dayKey or ns.DayKey()] or {}
+    local list = {}
+    local total = { name = "All characters", seconds = 0, earned = 0, spent = 0, xp = 0, levels = 0, quests = 0, deaths = 0, gathered = 0 }
+    for key, entry in pairs(day) do
+        list[#list + 1] = entry
+        for field in pairs(total) do
+            if field ~= "name" then total[field] = total[field] + (entry[field] or 0) end
+        end
+    end
+    table.sort(list, function(a, b) return (a.seconds or 0) > (b.seconds or 0) end)
+    return list, total
+end
+
+-- One line for a day's figures: "2 h 10 min, up 1g 20s, 4,500 experience, 1 level, 6 quests, 12 gathered".
+function ns.DayLine(entry)
+    local parts = { ns.Duration(entry.seconds or 0) }
+    local net = (entry.earned or 0) - (entry.spent or 0)
+    if (entry.earned or 0) > 0 or (entry.spent or 0) > 0 then
+        parts[#parts + 1] = (net >= 0 and "up " or "down ") .. ns.Money(net)
+    end
+    if (entry.xp or 0) > 0 then parts[#parts + 1] = ns.Number(entry.xp) .. " experience" end
+    if (entry.levels or 0) > 0 then parts[#parts + 1] = entry.levels .. (entry.levels == 1 and " level" or " levels") end
+    if (entry.quests or 0) > 0 then parts[#parts + 1] = entry.quests .. (entry.quests == 1 and " quest" or " quests") end
+    if (entry.gathered or 0) > 0 then parts[#parts + 1] = entry.gathered .. " gathered" end
+    return table.concat(parts, ", ")
+end
+
+function ns.PrintToday()
+    local list, total = ns.Today()
+    if #list == 0 then
+        ns.Print("Nothing played today yet.")
+        return
+    end
+    ns.Print("Today on all your characters: " .. ns.DayLine(total) .. ".")
+    for _, entry in ipairs(list) do
+        ns.Print(("  %s%s: %s."):format(entry.name or "?", entry.level and (" (" .. entry.level .. ")") or "", ns.DayLine(entry)))
+    end
+end
+
 -- Moves the session's end up to now. Time since the last beat while the
 -- game has the player marked away is kept apart, so it isn't play time.
 local lastBeat
 local function Touch()
     local now, session = time(), ns.char.current
     local from = math.max(lastBeat or now, session.start)
-    if now > from and IsAway() then
-        session.away = (session.away or 0) + (now - from)
+    if now > from then
+        if IsAway() then
+            session.away = (session.away or 0) + (now - from)
+        else
+            ns.AddToday("seconds", now - from)
+        end
     end
     lastBeat = now
     session.last = now
@@ -177,8 +269,10 @@ function handlers.PLAYER_MONEY()
         local session = ns.char.current
         if change > 0 then
             session.earned = session.earned + change
+            ns.AddToday("earned", change)
         else
             session.spent = session.spent - change
+            ns.AddToday("spent", -change)
         end
     end
     lastMoney = money
@@ -199,11 +293,13 @@ function handlers.PLAYER_XP_UPDATE()
             -- The rest of the old level, plus what is already in the new one.
             gained = (lastXPMax - lastXP) + xp
             session.levels = session.levels + math.max(1, level - lastLevel)
+            ns.AddToday("levels", math.max(1, level - lastLevel))
         else
             gained = xp - lastXP
         end
         if gained > 0 then
             session.xp = session.xp + gained
+            ns.AddToday("xp", gained)
         end
         -- When the experience showed it first, the level is still catching up.
         level = math.max(level, lastLevel + (levelUp and 1 or 0))
@@ -213,10 +309,12 @@ end
 
 function handlers.QUEST_TURNED_IN()
     ns.char.current.quests = ns.char.current.quests + 1
+    ns.AddToday("quests", 1)
 end
 
 function handlers.PLAYER_DEAD()
     ns.char.current.deaths = ns.char.current.deaths + 1
+    ns.AddToday("deaths", 1)
 end
 
 function handlers.UNIT_SPELLCAST_SUCCEEDED(unit, _, spellID)
@@ -226,6 +324,7 @@ function handlers.UNIT_SPELLCAST_SUCCEEDED(unit, _, spellID)
     if what then
         local gathers = ns.char.current.gathers
         gathers[what] = (gathers[what] or 0) + 1
+        ns.AddToday("gathered", 1)
     end
 end
 
@@ -398,6 +497,8 @@ SlashCmdList.SESSIONRECAP = function(msg)
     local command = (msg or ""):lower():match("^%s*(%S*)")
     if command == "" then
         ns.ToggleWindow()
+    elseif command == "today" then
+        ns.PrintToday()
     elseif command == "report" then
         Touch()
         PrintReport()
@@ -419,6 +520,7 @@ SlashCmdList.SESSIONRECAP = function(msg)
     else
         ns.Print("/session - open the session window")
         ns.Print("/session report - sum up this session in chat")
+        ns.Print("/session today - today on all your characters, in chat (also a tab in the window)")
         ns.Print("/session new - start a new session now")
         ns.Print("/session greet - a line about your session when you log in, on or off")
         ns.Print("/session button - show or hide the minimap button")

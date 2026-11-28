@@ -34,6 +34,7 @@ local window
 local statValues, lootLabels, historyLabels = {}, {}, {}
 local xpBar, restedBar, levelText, paceText
 local historyTop
+local sessionsTab, todayTab
 local newButton, newLabel, newArmedAt
 local ticks = {}
 
@@ -186,11 +187,31 @@ local function Refresh()
     RefreshLevel(session)
 
     local shown = 0
-    for index = 1, HISTORY_ROWS do
-        local past = ns.char.history[index]
-        if past then shown = index end
-        historyLabels[index]:SetText(past and (date("%d %b", past.start) .. ":  " .. ns.OneLine(past))
-            or (index == 1 and (GREY .. "No earlier sessions on this character yet.|r") or ""))
+    local today = ns.db.historyView == "today"
+    sessionsTab:SetAlpha(today and 0.55 or 1)
+    todayTab:SetAlpha(today and 1 or 0.55)
+    if today then
+        -- Today on every character: the total, then each, most played first.
+        local list, total = ns.Today()
+        local lines = {}
+        if #list > 0 then
+            lines[1] = "|cffffe6bfAll characters:|r  " .. ns.DayLine(total)
+            for _, entry in ipairs(list) do
+                if #lines >= HISTORY_ROWS then break end
+                lines[#lines + 1] = ("%s%s:  %s"):format(entry.name or "?", entry.level and (" (" .. entry.level .. ")") or "", ns.DayLine(entry))
+            end
+        end
+        for index = 1, HISTORY_ROWS do
+            if lines[index] then shown = index end
+            historyLabels[index]:SetText(lines[index] or (index == 1 and (GREY .. "Nothing played today yet.|r") or ""))
+        end
+    else
+        for index = 1, HISTORY_ROWS do
+            local past = ns.char.history[index]
+            if past then shown = index end
+            historyLabels[index]:SetText(past and (date("%d %b", past.start) .. ":  " .. ns.OneLine(past))
+                or (index == 1 and (GREY .. "No earlier sessions on this character yet.|r") or ""))
+        end
     end
     -- The window ends just below the last line of history and the settings.
     local height = -historyTop + 2 + math.max(shown, 1) * LINE + 16 + PADDING + FOOTER
@@ -387,7 +408,27 @@ local function CreateWindow()
     paceText:SetTextColor(1, 0.9, 0.75)
 
     historyTop = levelTop - 64
-    Heading("EARLIER SESSIONS", PADDING, historyTop)
+    -- Two tabs: this character's earlier sessions, or today on every character.
+    local function Tab(text, x, view)
+        local tab = CreateFrame("Button", nil, window)
+        tab:SetPoint("TOPLEFT", x, historyTop + 4)
+        tab:SetSize(190, 18)
+        local label = Heading(text, x, historyTop)
+        label:ClearAllPoints()
+        label:SetPoint("LEFT", tab, "LEFT", 0, 0)
+        local hover = tab:CreateTexture(nil, "HIGHLIGHT")
+        hover:SetAllPoints()
+        hover:SetColorTexture(1, 1, 1, 0.06)
+        tab:SetScript("OnClick", function()
+            ns.db.historyView = view
+            Refresh()
+        end)
+        tab.label = label
+        return tab
+    end
+    sessionsTab = Tab("EARLIER SESSIONS", PADDING, "sessions")
+    todayTab = Tab("TODAY, ALL CHARACTERS", PADDING + 200, "today")
+    window.sessionsTab, window.todayTab = sessionsTab, todayTab
     for index = 1, HISTORY_ROWS do
         local line = Label(window, "GameFontHighlightSmall")
         line:SetPoint("TOPLEFT", PADDING, historyTop - 2 - index * LINE)

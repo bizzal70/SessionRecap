@@ -1,5 +1,10 @@
 # SessionRecap
 
+## 0.5.0
+
+- **New: today on all your characters.** The window's history has a second tab, **Today, all characters**: the day's total across every character you've played (time, money, experience, levels, quests, gathering), then each character, most played first. `/session today` says it in chat.
+- Kept for the last week, account-wide. Time away doesn't count, as in the session figures. It starts counting with this version, so earlier days aren't included.
+
 ## 0.4.0
 
 - **Fixed: time away no longer counts as play time.** While the game has you marked away (/afk, or by itself after a few idle minutes), and the minutes logged out between two logins of the same session, are kept apart. The window shows them beside the time played, and the hourly figures use only the time played.

@@ -40,6 +40,10 @@ Everything below, unless marked verified, comes from community sources during th
 - Check `InCombatLockdown()` before touching protected frames and defer to `PLAYER_REGEN_ENABLED`.
 - SavedVariables: initialise in `ADDON_LOADED`. Early beta builds reportedly wrote them but did not read them back; on build 70338 they are read back (confirmed in game 2026-10-11).
 
+## 0.5.0 today on all characters (2026-11-28)
+
+- Account-wide `SessionRecapDB.days["YYYY-MM-DD"][UnitGUID] = { name, class, level, seconds, earned, spent, xp, levels, quests, deaths, gathered }`, last 7 days. `ns.AddToday(field, amount)` is called next to every session tally (money, xp, levels, quests, deaths, gathers) and from `Touch()` for play seconds (not while away). `ns.Today()` = entries most played first + a total; `ns.DayLine`. Window: the history heading is two tabs (`db.historyView` "sessions"/"today"; `window.sessionsTab`/`todayTab`). `/session today`.
+
 ## 0.4.0 window and settings (2026-11-28)
 
 - Window: "Money an hour" row; time shows "(N away)"; New session press-twice (`ns.PressNewSession`, 4 s); two setting ticks along the bottom (greet, minimapButton; `ns.WindowTicks()`); scales to fit the screen after each height change; position per character in `SessionRecapCharDB.windowPosition` (unchanged). Settings canvas "SessionRecap" with "Open SessionRecap". `Bindings.xml`: SESSIONRECAP_WINDOW calls `SessionRecap_ToggleWindow()`.

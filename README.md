@@ -23,10 +23,15 @@ Type `/session` (or `/recap`), click the pocket-watch button on the minimap, or 
 |---|---|
 | `/session` | Open the window |
 | `/session report` | Sum the session up in chat |
+| `/session today` | Today on all your characters, in chat |
 | `/session new` | Start a new session now |
 | `/session greet` | The line about your session when you log in, on or off |
 | `/session button` | Show or hide the minimap button |
 | `/session debug` | The version and what the game has reported this login, to explain a count that stays at zero; paste it in an [issue](https://github.com/bizzal70/SessionRecap/issues) |
+
+## Today, on all your characters
+
+The window's history has two tabs: **Earlier sessions** (this character) and **Today, all characters**: the day's total across every character you've played, then each one, most played first. `/session today` says the same in chat.
 
 ## What counts as a session
 
