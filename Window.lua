@@ -26,6 +26,7 @@ local STATS = {
     { key = "levels", label = "Levels gained" },
     { key = "quests", label = "Quests handed in" },
     { key = "gathered", label = "Gathered" },
+    { key = "flying", label = "Flying" },
     { key = "deaths", label = "Deaths" },
 }
 
@@ -104,6 +105,10 @@ local function StatText(key, session)
     elseif key == "rate" then
         local rate = ns.XPPerHour(session)
         return rate and ns.Number(rate) or (GREY .. "-|r")
+    elseif key == "flying" then
+        if (session.flying or 0) < 1 then return GREY .. "-|r" end
+        local flights = session.flights or 1
+        return ("%s  |cff808080(%d %s)|r"):format(ns.Duration(session.flying), flights, flights == 1 and "flight" or "flights")
     elseif key == "gathered" then
         return ns.GatherText(session) or (GREY .. "-|r")
     end

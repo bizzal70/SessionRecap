@@ -274,7 +274,7 @@ do
     ME.guid, ME.name, ME.level = "Player-1-A", "Alyssa", 20
     ns.db.days = nil
     ns.Touch()
-    clock = clock + 3600; ns.Touch()
+    for _ = 1, 120 do clock = clock + 30; ns.Touch() end
     ME.money = (type(ME.money) == "number" and ME.money or 0); Fire("PLAYER_MONEY")
     ME.money = ME.money + 5000; Fire("PLAYER_MONEY")
     Fire("QUEST_TURNED_IN", 1, 1, 0)
@@ -284,7 +284,7 @@ do
     -- Another character, later the same day (as if logged in on them).
     ME.guid, ME.name, ME.level = "Player-1-B", "Bob", 35
     clock = clock + 60; ns.Touch()
-    clock = clock + 7200; ns.Touch()
+    for _ = 1, 240 do clock = clock + 30; ns.Touch() end
     Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 1)
     list, total = ns.Today()
     check(#list == 2 and list[1].name == "Bob" and total.seconds == 3600 + 7260 and total.gathered == 1,
@@ -311,5 +311,36 @@ do
     clock = clock + 86400
     Fire("QUEST_TURNED_IN", 2, 1, 0)
     check(ns.db.days["2000-01-01"] == nil and #ns.Today() == 1, "a new day starts fresh, and days over a week old go")
+end
+
+-- 0.6.0: time spent flying.
+do
+    local ON_TAXI = false
+    UnitOnTaxi = function() return ON_TAXI end
+    ns.StartNewSession()
+    local session = ns.char.current
+    for _ = 1, 5 do ns.FlightTick(1) end
+    check((session.flying or 0) == 0, "on foot, nothing is counted as flying")
+    ON_TAXI = true
+    for _ = 1, 90 do ns.FlightTick(1) end
+    ON_TAXI = false
+    ns.FlightTick(1)
+    ON_TAXI = true
+    for _ = 1, 30 do ns.FlightTick(1) end
+    ON_TAXI = false
+    ns.FlightTick(1)
+    check(session.flying == 120 and session.flights == 2, "time on flight paths is counted, and each take off is a flight")
+    local list, total = ns.Today()
+    check(total.flying >= 120 and ns.DayLine(total):find("2 min flying", 1, true), "today's line includes it: " .. ns.DayLine(total))
+    local before = #PRINTED
+    SlashCmdList.SESSIONRECAP("report")
+    check(table.concat(PRINTED, " | ", before + 1):find("Flying: 2 min over 2 flights.", 1, true), "/session report says it")
+    if not SessionRecapWindow:IsShown() then SlashCmdList.SESSIONRECAP("") end
+    SessionRecapWindow.__scripts.OnUpdate(SessionRecapWindow, 1.5)
+    local found = false
+    for _, f in ipairs(Frames()) do
+        if rawget(f, "__text") and f.__text:find("2 min", 1, true) and f.__text:find("2 flights", 1, true) then found = true end
+    end
+    check(found, "and the window shows it")
 end
 

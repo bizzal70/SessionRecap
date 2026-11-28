@@ -1,5 +1,10 @@
 # SessionRecap
 
+## 0.6.0
+
+- **New: time spent flying.** Time on flight paths is counted, with how many flights: a **Flying** row in the window ("12 min (3 flights)"), a line in `/session report`, and in the Today tab and `/session today`. It needs no other addon (FDR, if you have it, times each route as before).
+- Today's play time no longer counts a long gap (the computer asleep, the game frozen) as playing.
+
 ## 0.5.0
 
 - **New: today on all your characters.** The window's history has a second tab, **Today, all characters**: the day's total across every character you've played (time, money, experience, levels, quests, gathering), then each character, most played first. `/session today` says it in chat.

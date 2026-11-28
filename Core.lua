@@ -106,7 +106,26 @@ end
 local function NewSession()
     local now = time()
     return { start = now, last = now, earned = 0, spent = 0, xp = 0, levels = 0,
-        quests = 0, deaths = 0, loot = {}, lootLinks = {}, gathers = {} }
+        quests = 0, deaths = 0, loot = {}, lootLinks = {}, gathers = {}, flying = 0, flights = 0 }
+end
+
+-- Time on flight paths: checked once a second (the game says whether the
+-- player is on a taxi), counted per session and for today. Each take off
+-- is one flight.
+local wasFlying = false
+function ns.FlightTick(seconds)
+    local ok, flying = pcall(UnitOnTaxi, "player")
+    flying = ok and Usable(flying) and flying and true or false
+    local session = ns.char and ns.char.current
+    if flying and session then
+        if not wasFlying then
+            session.flights = (session.flights or 0) + 1
+            ns.AddToday("flights", 1)
+        end
+        session.flying = (session.flying or 0) + (seconds or 1)
+        ns.AddToday("flying", seconds or 1)
+    end
+    wasFlying = flying
 end
 
 -- Time played: from the start to the last activity, less the time spent
@@ -180,7 +199,7 @@ local function TodayEntry()
     end
     local entry = day[guid]
     if not entry then
-        entry = { seconds = 0, earned = 0, spent = 0, xp = 0, levels = 0, quests = 0, deaths = 0, gathered = 0 }
+        entry = { seconds = 0, earned = 0, spent = 0, xp = 0, levels = 0, quests = 0, deaths = 0, gathered = 0, flying = 0, flights = 0 }
         day[guid] = entry
     end
     local name, level = UnitName and UnitName("player"), UnitLevel and UnitLevel("player")
@@ -203,7 +222,7 @@ end
 function ns.Today(dayKey)
     local day = ns.db.days and ns.db.days[dayKey or ns.DayKey()] or {}
     local list = {}
-    local total = { name = "All characters", seconds = 0, earned = 0, spent = 0, xp = 0, levels = 0, quests = 0, deaths = 0, gathered = 0 }
+    local total = { name = "All characters", seconds = 0, earned = 0, spent = 0, xp = 0, levels = 0, quests = 0, deaths = 0, gathered = 0, flying = 0, flights = 0 }
     for key, entry in pairs(day) do
         list[#list + 1] = entry
         for field in pairs(total) do
@@ -225,6 +244,7 @@ function ns.DayLine(entry)
     if (entry.levels or 0) > 0 then parts[#parts + 1] = entry.levels .. (entry.levels == 1 and " level" or " levels") end
     if (entry.quests or 0) > 0 then parts[#parts + 1] = entry.quests .. (entry.quests == 1 and " quest" or " quests") end
     if (entry.gathered or 0) > 0 then parts[#parts + 1] = entry.gathered .. " gathered" end
+    if (entry.flying or 0) >= 60 then parts[#parts + 1] = ns.Duration(entry.flying) .. " flying" end
     return table.concat(parts, ", ")
 end
 
@@ -250,7 +270,9 @@ local function Touch()
         if IsAway() then
             session.away = (session.away or 0) + (now - from)
         else
-            ns.AddToday("seconds", now - from)
+            -- Beats come every 30 seconds while playing; a longer gap (the
+            -- computer asleep, the game frozen) isn't play time for today.
+            ns.AddToday("seconds", math.min(now - from, 120))
         end
     end
     lastBeat = now
@@ -483,6 +505,10 @@ local function PrintReport()
         end
         ns.Print("Most looted: " .. table.concat(items, ", ") .. ".")
     end
+    if (session.flying or 0) >= 60 then
+        ns.Print(("Flying: %s over %d %s."):format(ns.Duration(session.flying), session.flights or 1,
+            (session.flights or 1) == 1 and "flight" or "flights"))
+    end
     if session.deaths > 0 then
         ns.Print(("Deaths: %d."):format(session.deaths))
     end
@@ -593,6 +619,7 @@ frame:SetScript("OnEvent", function(self, event, ...)
         end
         -- Keeps the session's end time fresh even when nothing happens.
         C_Timer.NewTicker(HEARTBEAT_SECONDS, Touch)
+        C_Timer.NewTicker(1, function() pcall(ns.FlightTick, 1) end)
         return
     end
 

@@ -40,6 +40,10 @@ Everything below, unless marked verified, comes from community sources during th
 - Check `InCombatLockdown()` before touching protected frames and defer to `PLAYER_REGEN_ENABLED`.
 - SavedVariables: initialise in `ADDON_LOADED`. Early beta builds reportedly wrote them but did not read them back; on build 70338 they are read back (confirmed in game 2026-10-11).
 
+## 0.6.0 flying (2026-11-28)
+
+- `ns.FlightTick(seconds)` on a 1 s ticker (started at PLAYER_LOGIN): while `UnitOnTaxi("player")`, adds to `session.flying` and today's `flying`; a false-to-true change counts a flight (`flights`). Window row "Flying", report line, `ns.DayLine` "N flying" from a minute up. Today's `seconds` from `Touch()` is capped at 120 s a beat.
+
 ## 0.5.0 today on all characters (2026-11-28)
 
 - Account-wide `SessionRecapDB.days["YYYY-MM-DD"][UnitGUID] = { name, class, level, seconds, earned, spent, xp, levels, quests, deaths, gathered }`, last 7 days. `ns.AddToday(field, amount)` is called next to every session tally (money, xp, levels, quests, deaths, gathers) and from `Touch()` for play seconds (not while away). `ns.Today()` = entries most played first + a total; `ns.DayLine`. Window: the history heading is two tabs (`db.historyView` "sessions"/"today"; `window.sessionsTab`/`todayTab`). `/session today`.
