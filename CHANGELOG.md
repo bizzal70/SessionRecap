@@ -1,5 +1,9 @@
 # SessionRecap
 
+## 0.7.0
+
+- **Found a bug? Copy it:** when SessionRecap hits a Lua error it now notes it (the last 25, repeats counted rather than repeated) and says so in chat once. `/session errors` lists them, `/session errors copy` opens them ready to copy into a comment on CurseForge or an issue on GitHub, and `/session errors clear` empties the log. The game's own error handling is unchanged.
+
 ## 0.6.1
 
 - Works on non-English game clients too: mining, herb gathering and skinning are now counted when the game calls them by another name (German "Bergbau", "Kräutersammeln", "Kürschnerei" and so on). Nothing changes on an English client.

@@ -48,6 +48,10 @@ A session belongs to one character. Logging out and back in, or reloading the in
 
 With a game controller, the **B** button closes the session window, like the X and Escape do. While a window is open, B closes it; once it is closed, B goes back to whatever you have it set to. When a fight starts, B goes straight back to its usual job, even with the window open.
 
+## Found a bug?
+
+If something goes wrong, SessionRecap notes the Lua error and says so in chat once. Type `/session errors` to see what it noted, or `/session errors copy` to open it ready to copy (Ctrl+C), then paste it into a comment on the addon's CurseForge page or an [issue on GitHub](https://github.com/bizzal70/SessionRecap/issues). Read it first: it can name items or characters. `/session errors clear` empties the log.
+
 ## More from this author
 
 Other small addons for World of Warcraft: Forever, all free:
