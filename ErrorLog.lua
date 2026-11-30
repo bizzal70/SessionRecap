@@ -103,6 +103,8 @@ end
 -- Runs fn(...) and notes it if it fails, under `where`: true and its
 -- results, or false and the error (like pcall).
 function ns.Try(where, fn, ...)
+    -- Nothing to run (an optional part this addon doesn't have): no note.
+    if type(fn) ~= "function" and not (type(fn) == "table" and getmetatable(fn)) then return pcall(fn, ...) end
     local results = { pcall(fn, ...) }
     if not results[1] then pcall(ns.LogError, where, results[2], debugstack and debugstack(2) or "") end
     return (table.unpack or unpack)(results)

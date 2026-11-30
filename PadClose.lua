@@ -28,7 +28,7 @@ padFrame:SetScript("OnEvent", function(_, event)
         end
     else
         inFight = false
-        for _, window in ipairs(padWindows) do pcall(PadApply, window) end
+        for _, window in ipairs(padWindows) do ns.Try("PadApply", PadApply, window) end
     end
 end)
 pcall(padFrame.RegisterEvent, padFrame, "PLAYER_REGEN_DISABLED")
@@ -45,6 +45,6 @@ function ns.CloseWithPadB(window, name)
     close:SetScript("OnClick", function() window:Hide() end)
     window.padClose = close
     padWindows[#padWindows + 1] = window
-    window:HookScript("OnShow", function(self) pcall(PadApply, self) end)
-    window:HookScript("OnHide", function(self) pcall(PadApply, self) end)
+    window:HookScript("OnShow", function(self) ns.Try("PadApply", PadApply, self) end)
+    window:HookScript("OnHide", function(self) ns.Try("PadApply", PadApply, self) end)
 end

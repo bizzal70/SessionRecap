@@ -649,7 +649,7 @@ frame:SetScript("OnEvent", function(self, event, ...)
         end
         -- Keeps the session's end time fresh even when nothing happens.
         C_Timer.NewTicker(HEARTBEAT_SECONDS, Touch)
-        C_Timer.NewTicker(1, function() pcall(ns.FlightTick, 1) end)
+        C_Timer.NewTicker(1, function() ns.Try("FlightTick", ns.FlightTick, 1) end)
         return
     end
 

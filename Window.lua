@@ -499,4 +499,4 @@ local function RegisterSettings()
     local category = Settings.RegisterCanvasLayoutCategory(panel, "SessionRecap")
     Settings.RegisterAddOnCategory(category)
 end
-pcall(RegisterSettings)
+ns.Try("RegisterSettings", RegisterSettings)
