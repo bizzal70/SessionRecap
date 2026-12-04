@@ -67,6 +67,9 @@ function Pad.Best(from, boxes, way, strict)
                     or (not strict and (from.part == nil or c.part == from.part))
                 if fine then
                     local score = gap + 3 * side + 0.15 * diff
+                    -- What is level (or in line, going Up and Down) always first;
+                    -- else what is nearest that way, however far across.
+                    if side > 0 then score = 100000 + 3 * side + 0.2 * gap end
                     if not bestScore or score < bestScore then best, bestScore = c, score end
                 end
             end
