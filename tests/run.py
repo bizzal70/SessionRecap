@@ -29,6 +29,16 @@ except Exception as error:
 # Lua drops a single backslash without an error, so the path breaks and the
 # texture never draws (ZoomPad 0.2.0-0.2.2 shipped an invisible minimap button
 # this way). Fail the run if any addon file has one.
+# Where the controller's D-pad goes (DPad.lua): plain geometry, its own run.
+_pad = lua51.LuaRuntime(unpack_returned_tuples=True)
+_pad.globals().ADDON_DIR = ADDON.as_posix()
+try:
+    _pad.execute((TESTS / "test_pad.lua").read_text(encoding="utf-8"))
+    print("test_pad.lua: ALL PASSED")
+except Exception as error:
+    print(f"test_pad.lua: ERROR: {error}")
+    sys.exit(1)
+
 import re as _re
 _single = _re.compile(r'"Interface\\[A-Za-z]')
 _broken = []

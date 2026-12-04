@@ -47,4 +47,6 @@ function ns.CloseWithPadB(window, name)
     padWindows[#padWindows + 1] = window
     window:HookScript("OnShow", function(self) ns.Try("PadApply", PadApply, self) end)
     window:HookScript("OnHide", function(self) ns.Try("PadApply", PadApply, self) end)
+    -- The controller's cursor goes into the window too (DPad.lua).
+    if ns.DPad then ns.DPad.Window(window) end
 end
