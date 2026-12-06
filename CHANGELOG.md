@@ -1,5 +1,10 @@
 # SessionRecap
 
+## 0.8.3
+
+- **The controller cursor does less in the background:** it only looks the window over while a controller is in use, and once a second (not four times) while it stays on one button.
+- **The shared controller fixes the other addons got on 4 Dec:** the game's yellow pointer is put away if it stays on screen after a window closes.
+
 ## 0.8.2
 
 - **Lighter with the window open:** it's redrawn only when something was counted, not for every spell cast by anyone nearby or other people's loot (in a busy town or a group fight that was dozens of redraws a second). The game now sends it only your own casts. A count that goes wrong is noted in `/session errors` instead of being skipped silently. Errors from other addons cost less.
