@@ -1,5 +1,9 @@
 # SessionRecap
 
+## 0.8.2
+
+- **Lighter with the window open:** it's redrawn only when something was counted, not for every spell cast by anyone nearby or other people's loot (in a busy town or a group fight that was dozens of redraws a second). The game now sends it only your own casts. A count that goes wrong is noted in `/session errors` instead of being skipped silently. Errors from other addons cost less.
+
 ## 0.8.1
 
 - **The button on the game's Settings page closes that window cleanly.** It now presses the Settings window's own Close button, as you would, instead of closing it from the addon. Closing it from an addon could leave the controller stuck afterwards.

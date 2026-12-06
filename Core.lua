@@ -368,8 +368,10 @@ function handlers.PLAYER_DEAD()
     ns.AddToday("deaths", 1)
 end
 
+-- A handler returns false when there was nothing to count (someone else's
+-- cast or loot): the window isn't redrawn for it.
 function handlers.UNIT_SPELLCAST_SUCCEEDED(unit, _, spellID)
-    if unit ~= "player" or not Usable(spellID) then return end
+    if unit ~= "player" or not Usable(spellID) then return false end
     AddLocalGathers()
     local name = C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(spellID)
     local what = Usable(name) and GATHERS[name]
@@ -377,7 +379,9 @@ function handlers.UNIT_SPELLCAST_SUCCEEDED(unit, _, spellID)
         local gathers = ns.char.current.gathers
         gathers[what] = (gathers[what] or 0) + 1
         ns.AddToday("gathered", 1)
+        return true
     end
+    return false
 end
 
 -- The chat lines for the player's own loot, turned into patterns. The
@@ -399,7 +403,7 @@ end
 
 function handlers.CHAT_MSG_LOOT(message)
     seen.loot = seen.loot + 1
-    if not Usable(message) then seen.lootHidden = seen.lootHidden + 1; return end
+    if not Usable(message) then seen.lootHidden = seen.lootHidden + 1; return false end
     if not lootPatterns then BuildLootPatterns() end
     for _, pattern in ipairs(lootPatterns) do
         local item, count = message:match(pattern)
@@ -414,11 +418,12 @@ function handlers.CHAT_MSG_LOOT(message)
                 session.lootLinks = session.lootLinks or {}
                 session.lootLinks[name] = item
             end
-            return
+            return true
         end
     end
     -- Not the player's own loot, or worded in a way the patterns miss.
     seen.lastUnmatched = message
+    return false
 end
 
 -- Says what the game has sent this login, to explain an empty count.
@@ -645,7 +650,12 @@ frame:SetScript("OnEvent", function(self, event, ...)
         ReadBaselines()
         -- Registering an event this client does not have throws.
         for name in pairs(handlers) do
-            pcall(self.RegisterEvent, self, name)
+            -- Only the player's own casts: not everyone's around you.
+            if name == "UNIT_SPELLCAST_SUCCEEDED" and self.RegisterUnitEvent then
+                pcall(self.RegisterUnitEvent, self, name, "player")
+            else
+                pcall(self.RegisterEvent, self, name)
+            end
         end
         -- Keeps the session's end time fresh even when nothing happens.
         C_Timer.NewTicker(HEARTBEAT_SECONDS, Touch)
@@ -653,8 +663,10 @@ frame:SetScript("OnEvent", function(self, event, ...)
         return
     end
 
-    -- Keeping count must never put an error on screen.
-    if pcall(handlers[event], ...) then
+    -- Keeping count must never stop the game: a failure is noted in
+    -- /session errors instead. Redrawn only when something was counted.
+    local ok, counted = ns.Try(event, handlers[event], ...)
+    if ok and counted ~= false then
         Touch()
         ns.RefreshWindow()
     end

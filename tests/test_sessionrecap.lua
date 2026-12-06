@@ -62,6 +62,18 @@ Fire("CHAT_MSG_LOOT", "You receive item: " .. link("Light Leather") .. "x2.")
 Fire("CHAT_MSG_LOOT", "Someone receives loot: " .. link("Epic Sword") .. ".")
 Fire("CHAT_MSG_LOOT", "You receive loot: " .. link("Rough Stone") .. ".")
 check(s.loot["Copper Ore"] == 4 and s.loot["Light Leather"] == 2 and s.loot["Rough Stone"] == 1 and s.loot["Epic Sword"] == nil, "your own loot is tallied by item, with stack sizes, and other people's is ignored")
+do
+    local RefreshWindow, redraws = ns.RefreshWindow, 0
+    ns.RefreshWindow = function(...) redraws = redraws + 1; return RefreshWindow(...) end
+    Fire("UNIT_SPELLCAST_SUCCEEDED", "nameplate3", "cast", 1)
+    Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 999)
+    Fire("CHAT_MSG_LOOT", "Someone receives loot: " .. link("Epic Sword") .. ".")
+    check(redraws == 0, "other people's casts and loot, and casts that count for nothing, don't redraw the window")
+    Fire("CHAT_MSG_LOOT", "You receive loot: " .. link("Rough Stone") .. ".")
+    check(redraws == 1, "your own loot does")
+    s.loot["Rough Stone"] = s.loot["Rough Stone"] - 1
+    ns.RefreshWindow = RefreshWindow
+end
 local top = ns.TopLoot(s, 2)
 check(#top == 2 and top[1][1] == "Copper Ore" and top[1][2] == 4 and top[2][1] == "Light Leather", "the most-looted list is in order and cut to length")
 

@@ -247,7 +247,12 @@ local function Refresh()
     -- Never bigger than the screen (a handheld's small one, say).
     local screenWidth, screenHeight = UIParent:GetWidth(), UIParent:GetHeight()
     if screenWidth and screenHeight and screenWidth > 0 and screenHeight > 0 then
-        window:SetScale(math.min(1, screenWidth * 0.95 / WIDTH, screenHeight * 0.92 / height))
+        -- Set only when it changes: each change lays the window out again.
+        local scale = math.min(1, screenWidth * 0.95 / WIDTH, screenHeight * 0.92 / height)
+        if scale ~= window.shownScale then
+            window.shownScale = scale
+            window:SetScale(scale)
+        end
     end
     for _, tick in ipairs(ticks) do tick.Refresh() end
 end
