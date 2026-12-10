@@ -262,7 +262,7 @@ function ns.Today(dayKey)
     return list, total
 end
 
--- One line for a day's figures: "2 h 10 min, up 1g 20s, 4,500 experience, 1 level, 6 quests, 12 gathered".
+-- One line for a day's figures: "2 h 10 min, up 1g 20s, 4,500 experience, 1 level, 6 quests, gathered 12 times".
 function ns.DayLine(entry)
     local parts = { ns.Duration(entry.seconds or 0) }
     local net = (entry.earned or 0) - (entry.spent or 0)
@@ -272,7 +272,9 @@ function ns.DayLine(entry)
     if (entry.xp or 0) > 0 then parts[#parts + 1] = ns.Number(entry.xp) .. " experience" end
     if (entry.levels or 0) > 0 then parts[#parts + 1] = entry.levels .. (entry.levels == 1 and " level" or " levels") end
     if (entry.quests or 0) > 0 then parts[#parts + 1] = entry.quests .. (entry.quests == 1 and " quest" or " quests") end
-    if (entry.gathered or 0) > 0 then parts[#parts + 1] = entry.gathered .. " gathered" end
+    if (entry.gathered or 0) > 0 then
+        parts[#parts + 1] = "gathered " .. entry.gathered .. (entry.gathered == 1 and " time" or " times")
+    end
     if (entry.flying or 0) >= 60 then parts[#parts + 1] = ns.Duration(entry.flying) .. " flying" end
     return table.concat(parts, ", ")
 end
@@ -463,13 +465,23 @@ function ns.TopLoot(session, limit)
     return list
 end
 
--- "12 ore, 8 herbs", or nil if nothing was gathered.
+-- What each kind of gathering cast is called, one and many. A cast is one
+-- node (or one creature), not the items it gave: "12 ore" read as twelve
+-- pieces of ore when it was twelve veins. The items are in Most looted.
+local GATHER_WORDS = {
+    ore = { "node mined", "nodes mined" },
+    herbs = { "plant picked", "plants picked" },
+    skins = { "creature skinned", "creatures skinned" },
+}
+
+-- "12 nodes mined, 8 plants picked", or nil if nothing was gathered.
 function ns.GatherText(session)
     local parts = {}
     for _, what in ipairs(ns.GATHER_ORDER) do
         local count = session.gathers and session.gathers[what]
         if count and count > 0 then
-            parts[#parts + 1] = count .. " " .. what
+            local words = GATHER_WORDS[what]
+            parts[#parts + 1] = count .. " " .. (words and words[count == 1 and 1 or 2] or what)
         end
     end
     return #parts > 0 and table.concat(parts, ", ") or nil

@@ -1,5 +1,12 @@
 # SessionRecap
 
+## 0.9.0
+
+- **Gathering says what it counts:** "12 ore" was twelve veins mined, not twelve pieces of ore. It now reads "12 nodes mined", "8 plants picked" and "3 creatures skinned" (the items themselves are under Most looted). Today's line says "gathered 12 times".
+- **The history tabs look like tabs:** Earlier sessions and Today, all characters each have a box and an edge, light up under the pointer, and the open one is filled in and underlined.
+- **Today no longer drops characters silently:** past the fourth character, a line says "+3 more: type /session today to see everyone."
+- **Lighter with the window open:** each second only the clock, the hourly rates, flying time, level pace and today's play time are redrawn; the loot list and earlier sessions are redrawn only when something is counted. A closed window does nothing.
+
 ## 0.8.4
 
 - **Its page in the game's Options > AddOns is back:** the game refused to place the page's button (an error at every login), so the page wasn't listed. Fixed.

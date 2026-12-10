@@ -189,7 +189,62 @@ local function RefreshLevel(session)
     end
 end
 
+-- The figures that change with the clock alone, redrawn each second while
+-- the window is open. Everything else only changes when something is
+-- counted, and is redrawn then (ns.RefreshWindow).
+local CLOCK_STATS = { "time", "moneyRate", "rate", "flying" }
+
+-- The history lines under the two tabs. Returns how many lines are used.
+local function RefreshHistory()
+    local shown = 0
+    local today = ns.db.historyView == "today"
+    sessionsTab.SetSelected(not today)
+    todayTab.SetSelected(today)
+    if today then
+        -- Today on every character: the total, then each, most played first.
+        -- Characters past the last row are counted on one more line, so
+        -- nobody drops off the list without a word.
+        local list, total = ns.Today()
+        local lines = {}
+        if #list > 0 then
+            lines[1] = "|cffffe6bfAll characters:|r  " .. ns.DayLine(total)
+            for _, entry in ipairs(list) do
+                if #lines >= HISTORY_ROWS then break end
+                lines[#lines + 1] = ("%s%s:  %s"):format(entry.name or "?", entry.level and (" (" .. entry.level .. ")") or "", ns.DayLine(entry))
+            end
+            local hidden = #list - (#lines - 1)
+            if hidden > 0 then
+                lines[#lines + 1] = ("%s+%d more: type /session today to see everyone.|r"):format(GREY, hidden)
+            end
+        end
+        for index = 1, #historyLabels do
+            if lines[index] then shown = index end
+            historyLabels[index]:SetText(lines[index] or (index == 1 and (GREY .. "Nothing played today yet.|r") or ""))
+        end
+    else
+        for index = 1, #historyLabels do
+            local past = index <= HISTORY_ROWS and ns.char.history[index]
+            if past then shown = index end
+            historyLabels[index]:SetText(past and (date("%d %b", past.start) .. ":  " .. ns.OneLine(past))
+                or (index == 1 and (GREY .. "No earlier sessions on this character yet.|r") or ""))
+        end
+    end
+    return shown
+end
+
+local function RefreshClock()
+    local session = ns.char.current
+    for _, key in ipairs(CLOCK_STATS) do
+        statValues[key]:SetText(StatText(key, session))
+    end
+    RefreshLevel(session)
+    -- Today's lines carry today's play time.
+    if ns.db.historyView == "today" then RefreshHistory() end
+    ns.clockRedraws = (ns.clockRedraws or 0) + 1   -- for the tests
+end
+
 local function Refresh()
+    ns.fullRedraws = (ns.fullRedraws or 0) + 1   -- for the tests
     local session = ns.char.current
     for _, stat in ipairs(STATS) do
         statValues[stat.key]:SetText(StatText(stat.key, session))
@@ -214,33 +269,7 @@ local function Refresh()
 
     RefreshLevel(session)
 
-    local shown = 0
-    local today = ns.db.historyView == "today"
-    sessionsTab:SetAlpha(today and 0.55 or 1)
-    todayTab:SetAlpha(today and 1 or 0.55)
-    if today then
-        -- Today on every character: the total, then each, most played first.
-        local list, total = ns.Today()
-        local lines = {}
-        if #list > 0 then
-            lines[1] = "|cffffe6bfAll characters:|r  " .. ns.DayLine(total)
-            for _, entry in ipairs(list) do
-                if #lines >= HISTORY_ROWS then break end
-                lines[#lines + 1] = ("%s%s:  %s"):format(entry.name or "?", entry.level and (" (" .. entry.level .. ")") or "", ns.DayLine(entry))
-            end
-        end
-        for index = 1, HISTORY_ROWS do
-            if lines[index] then shown = index end
-            historyLabels[index]:SetText(lines[index] or (index == 1 and (GREY .. "Nothing played today yet.|r") or ""))
-        end
-    else
-        for index = 1, HISTORY_ROWS do
-            local past = ns.char.history[index]
-            if past then shown = index end
-            historyLabels[index]:SetText(past and (date("%d %b", past.start) .. ":  " .. ns.OneLine(past))
-                or (index == 1 and (GREY .. "No earlier sessions on this character yet.|r") or ""))
-        end
-    end
+    local shown = RefreshHistory()
     -- The window ends just below the last line of history and the settings.
     local height = -historyTop + 2 + math.max(shown, 1) * LINE + 16 + PADDING + FOOTER
     window:SetHeight(height)
@@ -441,28 +470,50 @@ local function CreateWindow()
     paceText:SetTextColor(1, 0.9, 0.75)
 
     historyTop = levelTop - 64
-    -- Two tabs: this character's earlier sessions, or today on every character.
+    -- Two tabs: this character's earlier sessions, or today on every
+    -- character. They look like tabs (a box with an edge, lighter on hover),
+    -- and the one showing is filled in and underlined in the accent colour,
+    -- so it's plain they can be pressed and which one is open.
     local function Tab(text, x, view)
         local tab = CreateFrame("Button", nil, window)
-        tab:SetPoint("TOPLEFT", x, historyTop + 4)
-        tab:SetSize(190, 18)
+        tab:SetPoint("TOPLEFT", x, historyTop + 6)
+        tab:SetSize(190, 22)
+        local fill = Fill(tab, 1, 1, 1, 0.04)
+        Outline(tab, 0.35)
+        local underline = tab:CreateTexture(nil, "ARTWORK")
+        underline:SetPoint("BOTTOMLEFT", 1, 1)
+        underline:SetPoint("BOTTOMRIGHT", -1, 1)
+        underline:SetHeight(2)
+        underline:SetColorTexture(ACCENT_R, ACCENT_G, ACCENT_B, 1)
         local label = Heading(text, x, historyTop)
+        label:SetParent(tab)
         label:ClearAllPoints()
-        label:SetPoint("LEFT", tab, "LEFT", 0, 0)
+        label:SetPoint("CENTER", tab, "CENTER", 0, 0)
         local hover = tab:CreateTexture(nil, "HIGHLIGHT")
         hover:SetAllPoints()
-        hover:SetColorTexture(1, 1, 1, 0.06)
+        hover:SetColorTexture(1, 1, 1, 0.10)
         tab:SetScript("OnClick", function()
             ns.db.historyView = view
             Refresh()
         end)
+        function tab.SetSelected(selected)
+            tab.selected = selected and true or false
+            fill:SetColorTexture(ACCENT_R, ACCENT_G, ACCENT_B, selected and 0.22 or 0.04)
+            underline:SetShown(tab.selected)
+            if selected then
+                label:SetTextColor(1, 0.9, 0.75, 1)
+            else
+                label:SetTextColor(0.6, 0.6, 0.6, 1)
+            end
+        end
         tab.label = label
         return tab
     end
     sessionsTab = Tab("EARLIER SESSIONS", PADDING, "sessions")
     todayTab = Tab("TODAY, ALL CHARACTERS", PADDING + 200, "today")
     window.sessionsTab, window.todayTab = sessionsTab, todayTab
-    for index = 1, HISTORY_ROWS do
+    -- One row more than the history shows: "+N more" under today's list.
+    for index = 1, HISTORY_ROWS + 1 do
         local line = Label(window, "GameFontHighlightSmall")
         line:SetPoint("TOPLEFT", PADDING, historyTop - 2 - index * LINE)
         line:SetWidth(WIDTH - PADDING * 2)
@@ -473,14 +524,16 @@ local function CreateWindow()
     Tick(PADDING, "A line in chat when you log in", "greet")
     Tick(PADDING + 260, "Minimap button", "minimapButton", function() ns.UpdateMinimapButton() end)
 
-    -- The clock keeps running while the window is open.
+    -- The clock keeps running while the window is open: once a second only
+    -- the figures that move with time are redrawn (the loot list and the
+    -- earlier sessions don't change with it). A hidden window runs nothing.
     local elapsedTotal = 0
     window:SetScript("OnUpdate", function(_, elapsed)
         elapsedTotal = elapsedTotal + elapsed
         if elapsedTotal < 1 then return end
         elapsedTotal = 0
         ns.Touch()
-        Refresh()
+        RefreshClock()
     end)
 end
 

@@ -53,7 +53,7 @@ Fire("PLAYER_DEAD")
 for _, id in ipairs({ 1, 1, 2, 3, 3, 3, 4 }) do Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", id) end
 Fire("UNIT_SPELLCAST_SUCCEEDED", "target", "cast", 1)
 check(s.quests == 2 and s.deaths == 1, "quests handed in and deaths are counted")
-check(s.gathers.ore == 2 and s.gathers.herbs == 1 and s.gathers.skins == 3 and ns.GatherText(s) == "2 ore, 1 herbs, 3 skins", "gathering casts are counted by kind, and only the player's own")
+check(s.gathers.ore == 2 and s.gathers.herbs == 1 and s.gathers.skins == 3 and ns.GatherText(s) == "2 nodes mined, 1 plant picked, 3 creatures skinned", "gathering casts are counted by kind, and only the player's own")
 
 -- loot, read from the game's chat lines
 Fire("CHAT_MSG_LOOT", "You receive loot: " .. link("Copper Ore") .. "x3.")
@@ -81,7 +81,7 @@ check(#top == 2 and top[1][1] == "Copper Ore" and top[1][2] == 4 and top[2][1] =
 clock = clock + 1800
 ME.money = 12100; Fire("PLAYER_MONEY")
 check(ns.Seconds(s) == 1800 and ns.XPPerHour(s) == 1900, "experience per hour comes from the time played")
-check(ns.OneLine(s) == "30 min, up 21s, 950 experience, 1 level, 2 quests, 2 ore, 1 herbs, 3 skins", "the one-line summary: " .. ns.OneLine(s))
+check(ns.OneLine(s) == "30 min, up 21s, 950 experience, 1 level, 2 quests, 2 nodes mined, 1 plant picked, 3 creatures skinned", "the one-line summary: " .. ns.OneLine(s))
 SlashCmdList.SESSIONRECAP("report")
 check(PRINTED[#PRINTED]:find("Deaths: 1.", 1, true) ~= nil, "/session report sums the session up in chat")
 check(ns.MoneyPerHour(s) == 4200, "money an hour comes from the net over the time played")
@@ -110,7 +110,7 @@ local texts, raw = {}, {}
 for _, f in ipairs(Frames()) do
     if rawget(f, "__text") then texts[Plain(f.__text)] = f; raw[f.__text] = f end
 end
-check(texts["30 min"] and texts["26s"] and texts["5s"] and texts["+21s"] and texts["+42s"] and texts["950"] and texts["1,900"] and texts["2 ore, 1 herbs, 3 skins"], "it shows the session's figures")
+check(texts["30 min"] and texts["26s"] and texts["5s"] and texts["+21s"] and texts["+42s"] and texts["950"] and texts["1,900"] and texts["2 nodes mined, 1 plant picked, 3 creatures skinned"], "it shows the session's figures")
 check(raw["|cff50d050+21|TInterface\\MoneyFrame\\UI-SilverIcon:0:0:2:0|t|r"] and raw["|cffff7060" .. "5|TInterface\\MoneyFrame\\UI-SilverIcon:0:0:2:0|t|r"], "money shows with coin pictures, money in green and money out red")
 check(ns.CoinText(1234567) == "123|TInterface\\MoneyFrame\\UI-GoldIcon:0:0:2:0|t 45|TInterface\\MoneyFrame\\UI-SilverIcon:0:0:2:0|t 67|TInterface\\MoneyFrame\\UI-CopperIcon:0:0:2:0|t", "coins are written gold, silver, copper")
 local ore = texts["Copper Ore"]
@@ -301,7 +301,7 @@ do
     list, total = ns.Today()
     check(#list == 2 and list[1].name == "Bob" and total.seconds == 3600 + 7260 and total.gathered == 1,
         "every character's day adds up, most played first: " .. ns.DayLine(total))
-    check(ns.DayLine(total):find("^3 h 1 min, up 50s, 1 quest, 1 gathered$"), "in one line: " .. ns.DayLine(total))
+    check(ns.DayLine(total):find("^3 h 1 min, up 50s, 1 quest, gathered 1 time$"), "in one line: " .. ns.DayLine(total))
 
     -- The window's tab.
     if not SessionRecapWindow:IsShown() then SlashCmdList.SESSIONRECAP("") end
@@ -383,4 +383,46 @@ do
     check(session.gathers.ore == 3 and session.gathers.herbs == 2 and session.gathers.skins == 3,
         "and the English names still count")
     C_Spell.GetSpellName = englishGetSpellName
+end
+
+-- 0.9.0: gathering counts say what they count, the tabs look like tabs,
+-- today says when characters don't fit, and the clock alone redraws little.
+do
+    check(ns.GatherText({ gathers = { ore = 1, herbs = 8, skins = 1 } }) == "1 node mined, 8 plants picked, 1 creature skinned",
+        "gathering reads as nodes, plants and creatures, one or many")
+    check(ns.DayLine({ seconds = 600, gathered = 12 }) == "10 min, gathered 12 times", "and today's line says how many times")
+
+    if not SessionRecapWindow:IsShown() then SlashCmdList.SESSIONRECAP("") end
+    local sessionsTab, todayTab = SessionRecapWindow.sessionsTab, SessionRecapWindow.todayTab
+    sessionsTab.__scripts.OnClick(sessionsTab)
+    check(sessionsTab.selected and not todayTab.selected, "the open tab is marked as selected")
+    todayTab.__scripts.OnClick(todayTab)
+    check(todayTab.selected and not sessionsTab.selected, "and the mark moves with a press")
+    check(sessionsTab.label.__color == nil or sessionsTab.label.__color[1] < 0.7, "the other tab is dimmed")
+
+    -- Seven characters today: four fit, the other three are counted.
+    local key = ns.DayKey()
+    ns.db.days[key] = {}
+    for index = 1, 7 do
+        ns.db.days[key]["Player-1-" .. index] = { name = "Alt" .. index, level = 10, seconds = 1000 - index }
+    end
+    todayTab.__scripts.OnClick(todayTab)
+    local more, alt5 = nil, false
+    for _, f in ipairs(Frames()) do
+        local text = rawget(f, "__text")
+        if text and text:find("+3 more", 1, true) then more = text end
+        if text and text:find("Alt5", 1, true) then alt5 = true end
+    end
+    check(more and more:find("/session today", 1, true) and not alt5, "past the fourth character, a line says how many more and where to see them")
+
+    -- Each second: only the figures that move with time.
+    local full, clock = ns.fullRedraws or 0, ns.clockRedraws or 0
+    for _ = 1, 3 do SessionRecapWindow.__scripts.OnUpdate(SessionRecapWindow, 1) end
+    check(ns.fullRedraws == full and ns.clockRedraws == clock + 3, "the clock redraws only the time figures, not the whole window")
+    Fire("QUEST_TURNED_IN", 3, 1, 0)
+    check(ns.fullRedraws == full + 1, "something counted redraws the rest")
+    SessionRecapWindow:Hide()
+    Fire("QUEST_TURNED_IN", 4, 1, 0)
+    check(ns.fullRedraws == full + 1, "and a hidden window isn't redrawn at all")
+    sessionsTab.__scripts.OnClick(sessionsTab)
 end
