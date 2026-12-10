@@ -81,4 +81,123 @@ do
     check(Go(put, all, "LEFT", false) == "kind12", "deposit: Left from the button goes to the kind level with it")
 end
 
+-- A page laid over the window (a cover, like the Options page): the cursor
+-- can go into it from the title bar and step back out where the cover has
+-- nothing more that way, so it is never trapped on it.
+do
+    local function F(name, l, t, w, h, parent, kind)
+        local f = { name = name, children = {}, kind = kind or "Button", parent = parent }
+        if parent then parent.children[#parent.children + 1] = f end
+        function f:IsVisible() return true end
+        function f:IsObjectType(k) return k == self.kind end
+        function f:GetScript() return nil end
+        function f:GetChildren() return unpack(self.children) end
+        function f:GetParent() return self.parent end
+        function f:GetRect() if not w then return nil end return l, t - h, w, h end
+        return f
+    end
+    local root = F("window", 0, 700, 800, 500, nil, "Frame")
+    local head = F("head", 0, 700, 800, 40, root, "Frame")
+    local spec = F("spec", 500, 695, 90, 30, head)
+    local options = F("options", 600, 695, 84, 30, head)
+    local close = F("close", 700, 695, 36, 30, head)
+    local body = F("body", 0, 660, 800, 460, root, "Frame")
+    local row1 = F("row1", 10, 650, 400, 30, body)
+    local row2 = F("row2", 10, 610, 400, 30, body)
+    local cover = F("cover", 0, 660, 800, 460, body, "Frame")
+    cover.padCover = true
+    local first = F("first", 20, 640, 200, 30, cover)
+    local second = F("second", 20, 600, 200, 30, cover)
+    local done = F("done", 680, 240, 100, 30, cover)
+    local sets = {}
+    SMART_NAV_INPUT_DIRECTION = { UP = 1, DOWN = 2, LEFT = 3, RIGHT = 4 }
+    SmartNavigation_AddJumpNavigationOverride = function(button, way, to) sets[button.name .. way] = to and to.name end
+    local inHead = { spec = true, options = true, close = true }
+    local onCover = { first = true, second = true, done = true }
+    Pad.Work(first, root)
+    check(sets["first2"] == "second", "cover: Down on the cover goes to its next button")
+    check(inHead[sets["first1"] or ""], "cover: Up from its top row steps out to the title bar, not trapped")
+    Pad.Work(options, root)
+    check(onCover[sets["options2"] or ""], "cover: Down from the title bar goes into the cover")
+    Pad.Work(second, root)
+    check(sets["second1"] == "first", "cover: Up inside the cover stays on it while it has more that way")
+    local hidden = false
+    for _, to in pairs(sets) do if to == "row1" or to == "row2" then hidden = true end end
+    check(not hidden, "cover: the rows under the cover can't be reached")
+    SMART_NAV_INPUT_DIRECTION, SmartNavigation_AddJumpNavigationOverride = nil, nil
+end
+
+-- B (PadClose.lua, in the addons that have it): handed back while the loot
+-- window is open, other borrowed buttons, and a page shut before the window.
+do
+    local file = io.open(ADDON_DIR .. "/PadClose.lua", "r")
+    if file then
+        file:close()
+        local events, named = nil, {}
+        local saved = { CreateFrame = CreateFrame, UIParent = UIParent, SetOverrideBinding = SetOverrideBinding,
+            ClearOverrideBindings = ClearOverrideBindings, InCombatLockdown = InCombatLockdown }
+        local function Frame(_, name)
+            local f = { shown = false, scripts = {}, hooks = {} }
+            function f:SetScript(k, fn) self.scripts[k] = fn end
+            function f:HookScript(k, fn) self.hooks[k] = self.hooks[k] or {}; table.insert(self.hooks[k], fn) end
+            function f:RegisterEvent() events = self end
+            function f:EnableMouse() end
+            function f:IsShown() return self.shown end
+            function f:Show() self.shown = true; for _, fn in ipairs(self.hooks.OnShow or {}) do fn(self) end end
+            function f:Hide() self.shown = false; for _, fn in ipairs(self.hooks.OnHide or {}) do fn(self) end end
+            if name then named[name] = f end
+            return f
+        end
+        CreateFrame, UIParent = Frame, {}
+        local bound = {}
+        SetOverrideBinding = function(owner, _, key, command) bound[owner] = bound[owner] or {}; bound[owner][key] = command end
+        ClearOverrideBindings = function(owner) bound[owner] = nil end
+        local fighting = false
+        InCombatLockdown = function() return fighting end
+        local pns = { Try = function(_, fn, ...) return pcall(fn, ...) end }
+        assert(loadfile(ADDON_DIR .. "/PadClose.lua"))("Test", pns)
+        local function Fire(event) events.scripts.OnEvent(events, event) end
+        local function B(w) return bound[w] and bound[w].PAD2 end
+
+        local w = Frame()
+        pns.CloseWithPadB(w, "TestPadWin")
+        w:Show()
+        check(B(w) == "CLICK TestPadWinPadClose:LeftButton", "B: with a window open, B closes it")
+        Fire("LOOT_OPENED")
+        check(B(w) == nil, "B: while the loot window is open, B is the loot window's")
+        w:Hide(); w:Show()
+        check(B(w) == nil, "B: even for a window opened while looting")
+        Fire("LOOT_CLOSED")
+        check(B(w) ~= nil, "B: borrowed again once the loot window closes")
+        Fire("PLAYER_REGEN_DISABLED")
+        check(B(w) == nil, "B: handed back at once when a fight starts")
+        fighting = true; Fire("LOOT_OPENED"); Fire("LOOT_CLOSED"); fighting = false
+        check(B(w) == nil, "B: looting mid-fight doesn't take it back")
+        Fire("PLAYER_REGEN_ENABLED")
+        check(B(w) ~= nil, "B: borrowed again once the fight is over")
+
+        local shut = 0
+        w.padBack = function() if shut == 0 then shut = 1; return true end return false end
+        named.TestPadWinPadClose.scripts.OnClick()
+        check(shut == 1 and w:IsShown(), "B: shuts a page over the window first (padBack)")
+        named.TestPadWinPadClose.scripts.OnClick()
+        check(not w:IsShown() and B(w) == nil, "B: then closes the window and lets go")
+
+        local pressed = 0
+        local k = Frame()
+        pns.CloseWithPadB(k, "TestPadKeys", { PADRSHOULDER = function() pressed = pressed + 1 end })
+        k:Show()
+        check(bound[k] and bound[k].PADRSHOULDER == "CLICK TestPadKeysPadPADRSHOULDER:LeftButton", "B: a window can borrow other buttons")
+        named.TestPadKeysPadPADRSHOULDER.scripts.OnClick()
+        check(pressed == 1, "B: and pressing one does its job")
+        Fire("LOOT_OPENED")
+        check(bound[k] == nil, "B: those are handed back while looting too")
+        Fire("LOOT_CLOSED"); k:Hide()
+
+        for _, key in ipairs({ "CreateFrame", "UIParent", "SetOverrideBinding", "ClearOverrideBindings", "InCombatLockdown" }) do
+            _G[key] = saved[key]
+        end
+    end
+end
+
 if failed > 0 then error(failed .. " D-pad test(s) failed") end

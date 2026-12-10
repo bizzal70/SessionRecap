@@ -1,5 +1,13 @@
 # SessionRecap
 
+## 0.9.1
+
+- New icon in the AddOns list and on the minimap button: a scroll, so it no longer shares CooldownMate's pocket watch.
+- With a controller, B closes the loot window again while one of SessionRecap's windows is open (it used to close SessionRecap's window and leave the loot up).
+- Under the hood: the shared controller files (PadClose.lua, DPad.lua) are now the same in every addon of the suite.
+- Under the hood: README's "More from this author" list refreshed (handhelds like the Legion Go, current descriptions).
+- Under the hood: when something inside the addon goes wrong, the error log keeps every answer the code was giving back (a function returning a gap, like 1, nil, 3, lost the 3).
+
 ## 0.9.0
 
 - **Gathering says what it counts:** "12 ore" was twelve veins mined, not twelve pieces of ore. It now reads "12 nodes mined", "8 plants picked" and "3 creatures skinned" (the items themselves are under Most looted). Today's line says "gathered 12 times".

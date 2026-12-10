@@ -16,7 +16,8 @@ background:SetTexture("Interface\\Minimap\\UI-Minimap-Background")
 local icon = button:CreateTexture(nil, "ARTWORK")
 icon:SetSize(18, 18)
 icon:SetPoint("CENTER")
-icon:SetTexture("Interface\\Icons\\INV_Misc_PocketWatch_01")
+-- A scroll (the session written down), not CooldownMate's pocket watch.
+icon:SetTexture("Interface\\Icons\\INV_Scroll_03")
 icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
 
 local border = button:CreateTexture(nil, "OVERLAY")

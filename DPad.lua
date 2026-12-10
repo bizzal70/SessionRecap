@@ -176,14 +176,21 @@ function Pad.Work(button, root)
     for _, box in ipairs(boxes) do if box.frame == button then from = box end end
     from = from or Pad.Box(button)
     if not from then return end
-    if not from.cover then
-        -- On a cover, stay on it; elsewhere, keep off covers.
-        local open = {}
-        for _, box in ipairs(boxes) do if not box.cover then open[#open + 1] = box end end
-        boxes = open
-    else
+    -- A cover (a page laid over the window) can be gone into from the rest
+    -- of the window: what it hides is already left out, and the top bar
+    -- above it stays reachable. On a cover, its own buttons come first; the
+    -- cursor steps out to the rest of the window only where the cover has
+    -- nothing more that way (Up from its top row reaches the title bar's
+    -- Options and close), so it is never trapped on it. As AuctionMate's
+    -- Pad.lua does for its Buy filters.
+    local outside
+    if from.cover then
         local mine = {}
-        for _, box in ipairs(boxes) do if box.cover and box.cover.frame == from.cover.frame then mine[#mine + 1] = box end end
+        outside = {}
+        for _, box in ipairs(boxes) do
+            if box.cover and box.cover.frame == from.cover.frame then mine[#mine + 1] = box
+            elseif not box.cover then outside[#outside + 1] = box end
+        end
         boxes = mine
     end
     for _, way in ipairs(WAYS) do
@@ -193,7 +200,7 @@ function Pad.Work(button, root)
         if not to and cameBack and cameBack.button == button and cameBack.way == way and cameBack.to:IsVisible() then to = cameBack.to end
         if not to and button.padList and (way == "UP" or way == "DOWN") then to = NextRow(button, way == "UP" and -1 or 1) end
         if not to then
-            local best = Pad.Best(from, boxes, way)
+            local best = Pad.Best(from, boxes, way) or (outside and Pad.Best(from, outside, way))
             to = best and best.frame
         end
         Set(button, way, to)
@@ -307,7 +314,12 @@ function Pad.Window(window)
         TidyLater()
     end
     state.attach, state.detach = Attach, Detach
-    window.SmartNavigationCloseHandler = function() window:Hide(); return true end
+    -- The game's own B/close: a page over the window is shut first when the
+    -- window says so (window.padBack, as in PadClose.lua).
+    window.SmartNavigationCloseHandler = function()
+        if window.padBack and window.padBack() then return true end
+        window:Hide(); return true
+    end
     window:HookScript("OnShow", function()
         if C_Timer and C_Timer.After then C_Timer.After(0, function() pcall(Attach) end) else pcall(Attach) end
     end)
