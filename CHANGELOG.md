@@ -1,5 +1,9 @@
 # SessionRecap
 
+## 0.9.2
+
+- The minimap button's tooltip goes away when you press the button, so it no longer covers the window it opens (seen with a controller).
+
 ## 0.9.1
 
 - New icon in the AddOns list and on the minimap button: a scroll, so it no longer shares CooldownMate's pocket watch.
