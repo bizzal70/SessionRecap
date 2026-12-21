@@ -465,11 +465,12 @@ local function CreateWindow()
     xpBar:SetStatusBarColor(0.58, 0.0, 0.55, 1)
     levelText = Label(window, "GameFontHighlightSmall")
     levelText:SetPoint("TOPLEFT", PADDING, levelTop - 38)
-    paceText = Label(window, "GameFontHighlightSmall", "RIGHT")
-    paceText:SetPoint("TOPRIGHT", -PADDING, levelTop - 38)
+    -- On its own line: beside the level it ran into "612 rested".
+    paceText = Label(window, "GameFontHighlightSmall")
+    paceText:SetPoint("TOPLEFT", PADDING, levelTop - 38 - LINE)
     paceText:SetTextColor(1, 0.9, 0.75)
 
-    historyTop = levelTop - 64
+    historyTop = levelTop - 64 - LINE
     -- Two tabs: this character's earlier sessions, or today on every
     -- character. They look like tabs (a box with an edge, lighter on hover),
     -- and the one showing is filled in and underlined in the accent colour,
