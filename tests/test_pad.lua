@@ -81,6 +81,77 @@ do
     check(Go(put, all, "LEFT", false) == "kind12", "deposit: Left from the button goes to the kind level with it")
 end
 
+-- Y: the main button on screen gets the Y, and Y is bound to press it.
+do
+    local made = {}
+    local function Frame(_, name)
+        local f = { shown = true, enabled = true, scripts = {}, kids = {} }
+        function f:SetSize() end
+        function f:SetPoint(point, rel, relPoint, x, y)
+            self.points = self.points or {}
+            self.points[#self.points + 1] = { point, rel, relPoint or point, x or 0, y or 0 }
+        end
+        function f:ClearAllPoints() self.points = {} end
+        function f:GetNumPoints() return #(self.points or {}) end
+        function f:GetPoint(i) return unpack(self.points[i]) end
+        function f:SetAllPoints() end; function f:SetTexture() end; function f:SetVertexColor() end
+        function f:SetText() end; function f:SetTextColor() end; function f:SetAtlas() end
+        function f:GetHeight() return 22 end
+        function f:CreateTexture() return Frame() end
+        function f:CreateFontString() return Frame() end
+        function f:Hide() self.shown = false end; function f:Show() self.shown = true end
+        function f:SetShown(on) self.shown = on and true or false end
+        function f:IsVisible() return self.shown end
+        function f:IsEnabled() return self.enabled end
+        function f:EnableMouse() end; function f:RegisterForClicks() end; function f:RegisterEvent() end
+        function f:SetScript(k, fn) self.scripts[k] = fn end
+        function f:Click() self.clicked = (self.clicked or 0) + 1 end
+        made[#made + 1] = f
+        if name then _G[name] = f end
+        return f
+    end
+    CreateFrame = Frame
+    InputUtil = { IsGamepadUIEnabled = function() return true end }
+    local bound = {}
+    SetOverrideBindingClick = function(owner, _, key, name) bound[key] = name end
+    ClearOverrideBindings = function() bound = {} end
+    GetBindingAction = function(key) return bound[key] and ("CLICK " .. bound[key] .. ":LeftButton") or "" end
+    local main, other = Frame(), Frame()
+    main.label, other.label = Frame(), Frame()
+    main.label:SetPoint("CENTER")
+    other.label:SetPoint("LEFT", other, "LEFT", 8, 0); other.label:SetPoint("RIGHT", other, "RIGHT", -8, 0)
+    Pad.Go(main, 1)
+    Pad.Go(other, 2)
+    local function Tick() for _, f in ipairs(made) do if f.scripts.OnUpdate then f.scripts.OnUpdate(f, 1) end end end
+    Tick()
+    check(Pad.GoTarget() == main and main.yGlyph.shown and not other.yGlyph.shown, "Y: the main button on screen shows the Y")
+    check(bound.PAD4 == "TestPadGo" and _G.TestPadGo, "Y: Y is bound to press it")
+    _G.TestPadGo.scripts.OnClick()
+    check(main.clicked == 1 and not other.clicked, "Y: and pressing Y presses it")
+    main:Hide(); Tick()
+    check(Pad.GoTarget() == other and other.yGlyph.shown, "Y: when it goes, the next one takes the Y")
+    check(main.label.points[1][4] == 0 and other.label.points[1][4] == 26 and other.label.points[2][4] == -8,
+        "Y: the words go back, or move clear of the Y")
+    bound.PAD4 = "SomeoneElse"; Tick()
+    check(bound.PAD4 == "TestPadGo", "Y: taken back when the game's menus take it")
+    bound.PAD4 = "BagMateHouseGo"; Tick()
+    check(bound.PAD4 == "BagMateHouseGo", "Y: but left alone while another addon's window has it")
+    other:Hide(); bound.PAD4 = "TestPadGo"; Tick()
+    check(bound.PAD4 == nil, "Y: let go when no such button is on screen")
+    main:Show(); other:Show(); main.enabled = false; Tick()
+    check(Pad.GoTarget() == other and other.yGlyph.shown and not main.yGlyph.shown, "Y: a greyed-out button is passed over")
+    main.enabled = true
+    local put = false
+    GamepadMode = { FrameControlsManager = { GetShownFrameCount = function() return 0 end } }
+    SmartNavigation = { IsShown = function() return true end, GetAlpha = function() return 1 end, HideCursor = function() put = true end }
+    check(Pad.PointerLeftOver() and put, "the game's pointer left up with no window open is put away")
+    GamepadMode.FrameControlsManager.GetShownFrameCount = function() return 1 end
+    put = false
+    check(not Pad.PointerLeftOver() and not put, "while a game window is open the pointer is left alone")
+    GamepadMode, SmartNavigation = nil, nil
+    CreateFrame, InputUtil, SetOverrideBindingClick, ClearOverrideBindings, GetBindingAction = nil, nil, nil, nil, nil
+end
+
 -- A page laid over the window (a cover, like the Options page): the cursor
 -- can go into it from the title bar and step back out where the cover has
 -- nothing more that way, so it is never trapped on it.
@@ -198,6 +269,69 @@ do
             _G[key] = saved[key]
         end
     end
+end
+
+-- A window closed by touch, with the controller put down, must not keep the
+-- controller's buttons when it is picked up again.
+do
+    local saved = {}
+    for _, key in ipairs({ "CreateFrame", "InCombatLockdown", "InputUtil", "GamepadMode", "C_Timer" }) do saved[key] = _G[key] end
+    local frames, padOn, fighting, timers = {}, true, false, {}
+    local function Frame()
+        local f = { shown = false, scripts = {}, hooks = {}, events = {} }
+        function f:IsShown() return self.shown end
+        function f:Show() self.shown = true; for _, fn in ipairs(self.hooks.OnShow or {}) do fn(self) end end
+        function f:Hide() self.shown = false; for _, fn in ipairs(self.hooks.OnHide or {}) do fn(self) end end
+        function f:SetScript(name, fn) self.scripts[name] = fn end
+        function f:HookScript(name, fn) self.hooks[name] = self.hooks[name] or {}; table.insert(self.hooks[name], fn) end
+        function f:RegisterEvent(event) self.events[event] = true end
+        setmetatable(f, { __index = function() return function() end end })
+        frames[#frames + 1] = f
+        return f
+    end
+    CreateFrame = Frame
+    InCombatLockdown = function() return fighting end
+    InputUtil = { IsGamepadUIEnabled = function() return padOn end }
+    C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end }
+    -- As the game does it: both calls do nothing while the controller is put
+    -- down, and the list of windows is kept.
+    local list = {}
+    local manager = { shownFrames = list }
+    function manager:FrameShown(f) if not padOn then return end for _, x in ipairs(list) do if x == f then return false end end list[#list + 1] = f end
+    function manager:FrameHidden(f) if not padOn then return end for i, x in ipairs(list) do if x == f then table.remove(list, i); return true end end return false end
+    function manager:GetShownFrameCount() return #list end
+    GamepadMode = { FrameControlsManager = manager }
+    local function Run() local now = timers; timers = {}; for _, fn in ipairs(now) do fn() end end
+    local function Fire(event, ...)
+        for _, f in ipairs(frames) do
+            local events = rawget(f, "events")
+            if events and events[event] and f.scripts.OnEvent then f.scripts.OnEvent(f, event, ...) end
+        end
+    end
+    local function Switch(on) padOn = on; Fire("GAME_PAD_ACTIVE_CHANGED", on) end
+
+    local fresh = { H = {} }
+    assert(loadfile(ADDON_DIR .. "/DPad.lua"))("Test", fresh)
+    local w = Frame()
+    fresh.H.Pad.Window(w)
+    w:Show(); Run()
+    check(#list == 1, "touch: open on the controller, the window has it")
+    w:Hide(); Run()
+    check(#list == 0, "touch: closed on the controller, let go")
+    w:Show(); Run(); Switch(false); w:Hide(); Run()
+    check(#list == 1, "touch: closed by touch, the game still lists it")
+    Switch(true)
+    check(#list == 0, "touch: back on the controller, let go at once")
+    Run(); check(#list == 0, "touch: and it stays let go")
+    w:Show(); Run(); Switch(false); Switch(true); Run()
+    check(#list == 1, "touch: still open when the controller comes back, it keeps it")
+    w:Hide(); Run()
+    check(#list == 0, "touch: and lets go when closed after")
+    w:Show(); Run(); Switch(false); w:Hide(); fighting = true; Switch(true); Run()
+    check(#list == 1, "touch: never let go in the middle of a fight")
+    fighting = false; Fire("PLAYER_REGEN_ENABLED"); Run()
+    check(#list == 0, "touch: but as soon as the fight is over")
+    for key in pairs({ CreateFrame = 1, InCombatLockdown = 1, InputUtil = 1, GamepadMode = 1, C_Timer = 1 }) do _G[key] = saved[key] end
 end
 
 if failed > 0 then error(failed .. " D-pad test(s) failed") end

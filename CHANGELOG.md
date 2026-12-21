@@ -1,5 +1,9 @@
 # SessionRecap
 
+## 0.9.4
+
+- **B, A, X and Y no longer stop working after you close a window by touching the screen.** Back on the controller, the closed window still held them.
+
 ## 0.9.3
 
 - The time to your next level has its own line. With rested experience the two ran into each other.
