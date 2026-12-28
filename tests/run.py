@@ -39,6 +39,16 @@ except Exception as error:
     print(f"test_pad.lua: ERROR: {error}")
     sys.exit(1)
 
+# What the controller's buttons are called and do (PadHints.lua).
+_hints = lua51.LuaRuntime(unpack_returned_tuples=True)
+_hints.globals().ADDON_DIR = ADDON.as_posix()
+try:
+    _hints.execute((TESTS / "test_hints.lua").read_text(encoding="utf-8"))
+    print("test_hints.lua: ALL PASSED")
+except Exception as error:
+    print(f"test_hints.lua: ERROR: {error}")
+    sys.exit(1)
+
 import re as _re
 _single = _re.compile(r'"Interface\\[A-Za-z]')
 _broken = []

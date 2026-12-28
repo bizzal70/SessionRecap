@@ -344,6 +344,7 @@ function Pad.Window(window)
     end)
     window:HookScript("OnHide", function() pcall(Detach, Held(Manager(), window)) end)
     Pad.Follow(window)
+    if ns.PadHints and not window.padNoBar then ns.PadHints.Bar(window) end   -- what the buttons do
     -- What is on the window changes (rows fill in, tabs switch): let the
     -- game's cursor see it again now and then.
     local since = 0
@@ -448,6 +449,7 @@ local function Glyph(button)
         Pad.glyphFrom = "drawn"
     end
     glyph:Hide()
+    glyph.art, glyph.atlas = art, known and atlas or nil
     return glyph, size
 end
 
@@ -455,6 +457,13 @@ end
 local function MarkGo(target)
     for _, button in ipairs(goButtons) do
         local on = button == target
+        -- The picture follows the controller in use: made before one was,
+        -- it stayed an Xbox Y on a PlayStation controller.
+        local glyph = button.yGlyph
+        if on and glyph.atlas and ns.PadHints then
+            local atlas = ns.PadHints.Atlas("Y")
+            if atlas and atlas ~= glyph.atlas and pcall(glyph.art.SetAtlas, glyph.art, atlas) then glyph.atlas = atlas end
+        end
         if button.glyphOn ~= on then
             button.glyphOn = on
             button.yGlyph:SetShown(on)

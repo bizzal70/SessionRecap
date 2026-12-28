@@ -1,5 +1,10 @@
 # SessionRecap
 
+## 0.10.0
+
+- **With a controller, a line under the window says what each button does right now,** and changes as you move. The pictures match your controller: Cross and Circle on PlayStation, A and B on Xbox, Nintendo's own letters. They only show while the game's controller cursor is on the window.
+- New file: needs a full restart of the game (not just /reload).
+
 ## 0.9.4
 
 - **B, A, X and Y no longer stop working after you close a window by touching the screen.** Back on the controller, the closed window still held them.
