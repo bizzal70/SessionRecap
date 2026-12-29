@@ -64,3 +64,12 @@ if _broken:
         print("  " + _entry)
     sys.exit(1)
 print("texture paths: OK")
+
+# The game's addon list groups addons by this line. It has to be spelled the
+# same in all of Bizzal's addons, or a second heading appears.
+_category = "## Category: Bizzal's Forever Toolkit"
+_toc = next(ADDON.glob("*.toc"))
+if _toc.read_text(encoding="utf-8").splitlines().count(_category) != 1:
+    print(f"{_toc.name}: needs this line, once: {_category}")
+    sys.exit(1)
+print("addon list category: OK")
