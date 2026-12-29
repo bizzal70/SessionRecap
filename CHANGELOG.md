@@ -1,5 +1,11 @@
 # SessionRecap
 
+## 0.11.0
+
+- **New: How to use.** One short page with pictures: what SessionRecap counts, what happens when you take a break, starting over, and seeing all your characters together. New players see it once, the first time they open the window. Everyone can open it with **How to use** at the top of the window, or `/session how`.
+- **Your controller's own button names everywhere:** PlayStation and Nintendo controllers get their own button names in SessionRecap's texts.
+- New file: needs a full restart of the game (not just /reload).
+
 ## 0.10.0
 
 - **With a controller, a line under the window says what each button does right now,** and changes as you move. The pictures match your controller: Cross and Circle on PlayStation, A and B on Xbox, Nintendo's own letters. They only show while the game's controller cursor is on the window.
@@ -110,7 +116,7 @@
 
 - Money shows with gold, silver and copper coins, as the game does: money in green, money out red, and figures still at zero dimmed.
 - A level bar: experience in purple over rested in blue, with how far through the level you are and how long the rest will take at this session's pace.
-- Most looted shows each item's icon, with its name in its quality colour.
+- Most looted shows each item's icon, with its name in its quality color.
 - The window fits what it holds, growing as earlier sessions fill in, instead of leaving empty space.
 
 ## 0.2.0

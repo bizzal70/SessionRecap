@@ -570,6 +570,8 @@ SlashCmdList.SESSIONRECAP = function(msg)
     local command = (msg or ""):lower():match("^%s*(%S*)")
     if command == "" then
         ns.ToggleWindow()
+    elseif command == "how" or command == "howto" then
+        ns.ShowHowTo(SessionRecapWindow and SessionRecapWindow:IsShown() and SessionRecapWindow or nil)
     elseif command == "today" then
         ns.PrintToday()
     elseif command == "report" then
@@ -619,7 +621,7 @@ frame:RegisterEvent("PLAYER_LOGIN")
 frame:SetScript("OnEvent", function(self, event, ...)
     if event == "ADDON_LOADED" then
         if ... ~= addonName then return end
-        SessionRecapDB = SessionRecapDB or {}
+        if SessionRecapDB == nil then SessionRecapDB = { howToDue = true } end    -- "How to use", once (HowTo.lua)
         for key, value in pairs(settingsDefaults) do
             if SessionRecapDB[key] == nil then
                 SessionRecapDB[key] = value

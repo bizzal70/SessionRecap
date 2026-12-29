@@ -66,6 +66,24 @@ check(Hints.Fill("{A} Buy") == "A Buy", "a picture this game doesn't have: the n
 art = true
 ns = {}; assert(loadfile(ADDON_DIR .. "/PadHints.lua"))("Test", ns); Hints = ns.PadHints
 
+-- The game's controller menus off: its pictures are the plain ones, whatever
+-- the controller. The controller itself says which it is.
+do
+    local label
+    C_GamePad = { GetActiveDeviceID = function() return 1 end, GetDeviceMappedState = function() return label and { labelStyle = label } or nil end }
+    label = "Shapes"
+    check(Hints.Style() == "ps" and Hints.Fill("{B} closes, {LB}", 20) == "Circle closes, L1", "menus off, PlayStation: Circle, not a picture of B")
+    label = "Reverse"
+    check(Hints.Fill("{B} closes", 20) == "A closes", "menus off, Nintendo: the letter on that button")
+    label = "Letters"
+    check(Hints.Fill("{B}", 20):find("buttonb", 1, true), "menus off, Xbox: the picture as before")
+    label = nil
+    check(Hints.Style() == "xbox", "no controller: Xbox names")
+    C_GamePad.GetDeviceMappedState = function() error("no") end
+    check(Hints.Style() == "xbox", "and a surprise from the game is no error")
+    C_GamePad = nil
+end
+
 -- What the buttons do now.
 local window, other = Frame("Frame"), Frame("Frame")
 local inner = Frame("Frame", window)
@@ -76,7 +94,7 @@ buy.label = Frame("FontString"); buy.label.text = "|cffffffffBuy now|r"
 close.label = Frame("FontString"); close.label.text = "x"
 check(Hints.Line(window) == "{B} Close", "before the cursor is anywhere, only B")
 current = buy
-check(Hints.Line(window) == "{A} Buy now    {B} Close", "on a button, A says that button's words, without colour codes")
+check(Hints.Line(window) == "{A} Buy now    {B} Close", "on a button, A says that button's words, without color codes")
 current = row
 check(Hints.Line(window, { go = buy }) == "{A} Choose    {Y} Buy now    {B} Close", "on a row, A chooses; Y says what the green button does")
 current = buy
@@ -96,9 +114,9 @@ row.padDoes = nil; row.text = "A very long name of an item that would fill the b
 check(Hints.Line(window):find("{A} Choose", 1, true) == 1, "words too long for the bar are left out")
 row.text = nil
 buy.disabled = true; current = buy
-check(Hints.Line(window) == "{B} Close", "a greyed-out button isn't offered")
+check(Hints.Line(window) == "{B} Close", "a grayed-out button isn't offered")
 current = row
-check(Hints.Line(window, { go = buy }) == "{A} Choose    {B} Close", "nor is a greyed-out green button")
+check(Hints.Line(window, { go = buy }) == "{A} Choose    {B} Close", "nor is a grayed-out green button")
 current = buy
 buy.disabled = nil
 check(Hints.Line(window, { front = "{LB}{RB} Tabs", back = "{LT}{RT} Bags", close = "Back" }) == "{LB}{RB} Tabs    {A} Buy now    {LT}{RT} Bags    {B} Back", "a window can add hints of its own")

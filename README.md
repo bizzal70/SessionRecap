@@ -20,6 +20,8 @@ It also keeps your last ten sessions on each character, to compare against.
 
 Type `/session` (or `/recap`), click the pocket-watch button on the minimap, or set a key in Options > Keybindings > AddOns, to open the window. The figures update as you play. Counting starts by itself when you log in, with one line in chat to say so. **New session** in the window asks you to press it twice. The settings are along the bottom of the window (the line in chat at login, the minimap button); SessionRecap is also in Esc > Options > AddOns. The window shrinks to fit a small screen such as the Legion Go, ROG Ally or Steam Deck.
 
+New here? **How to use**, at the top of the window (or `/session how`), is one short page with the few things to know. It shows by itself the first time a new player opens the window.
+
 | Command | What it does |
 |---|---|
 | `/session` | Open the window |
@@ -46,7 +48,7 @@ A session belongs to one character. Logging out and back in, or reloading the in
 
 ## Controller
 
-With the game's controller menus on, a line under the window says what each button does right now, with pictures that match your controller (Xbox, PlayStation or Nintendo).
+With the game's controller menus on, a line under the window says what each button does right now, with pictures that match your controller (Xbox, PlayStation or Nintendo). This page uses the Xbox names: on a PlayStation controller A is Cross, B is Circle, X is Square and Y is Triangle, and on a Nintendo one A and B, and X and Y, are the other way around.
 
 With a game controller, the **B** button closes the session window, like the X and Escape do. While a window is open, B closes it; once it is closed, B goes back to whatever you have it set to. When a fight starts, B goes straight back to its usual job, even with the window open.
 
@@ -98,6 +100,6 @@ To also upload to CurseForge and Wago, two things are needed once:
 
 Before each release: raise `## Version:` in `SessionRecap.toc` and add the version to `CHANGELOG.md`.
 
-## Licence
+## License
 
 MIT. See `LICENSE`.

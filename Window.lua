@@ -415,6 +415,9 @@ local function CreateWindow()
     newLabel:SetText("New session")
     newButton:SetScript("OnClick", function() ns.PressNewSession() end)
     window.newButton = newButton
+    window.how = ns.HowToButton(header, "How to use", 92, 24)
+    window.how:SetPoint("RIGHT", newButton, "LEFT", -6, 0)
+    window.how:SetScript("OnClick", function() ns.ShowHowTo(window) end)
 
     local top = -(HEADER_HEIGHT + 14)
     Heading("THIS SESSION", PADDING, top)
@@ -542,13 +545,38 @@ function ns.ToggleWindow()
     if not window then CreateWindow() end
     if window:IsShown() then
         window:Hide()
-    else
+    elseif not ns.HowToFirst(window) then
         ns.Touch()
         ResetNewButton()
         Refresh()
         window:Show()
     end
 end
+
+-- The steps "How to use" shows (HowTo.lua).
+ns.HOWTO = {
+    title = "How to use SessionRecap",
+    back = "To see this again: How to use, at the top of SessionRecap's window.",
+    toggle = "ToggleWindow",
+    shown = function() return window ~= nil and window:IsShown() end,
+    steps = function()
+        local steps = {}
+        local function Step(icon, head, text)
+            steps[#steps + 1] = { icon = "Interface\\Icons\\" .. icon, head = head, text = text }
+        end
+        Step("INV_Misc_PocketWatch_01", "Play as you always do",
+            "SessionRecap counts your time, gold, experience, quests and loot by itself, from when you log in.")
+        Step("INV_Misc_Coin_02", "How is it going?",
+            "Open SessionRecap's window any time. You'll see what you earn per hour, and what you looted most.")
+        Step("INV_Misc_PocketWatch_02", "Taking a break?",
+            "Log back in within 15 minutes and your session carries on. After that, a new one starts by itself.")
+        Step("INV_Misc_Note_01", "Want to start over?",
+            "Press New session, then press it again to be sure. The old one is kept under Earlier sessions.")
+        Step("INV_Misc_GroupLooking", "More than one character?",
+            "Press the tab Today, all characters, to see what they all did today, added up.")
+        return steps
+    end,
+}
 
 -- Called when the tally changes.
 function ns.RefreshWindow()

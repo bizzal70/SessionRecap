@@ -97,6 +97,24 @@ ME.money = 12100; Fire("PLAYER_MONEY")
 check(s.earned == earnedBefore, "a value the game withholds for a moment is not counted as a change")
 
 -- the window
+-- "How to use": first, once, for a new player (HowTo.lua).
+do
+    local page
+    local function Heads() local all = {} for _, s in ipairs(page.steps) do local t = s.head:GetText() if t and t ~= "" then all[#all + 1] = t end end return table.concat(all, " / ") end
+    local function Close() page:Hide(); page.__scripts.OnHide(page) end      -- the game says so when a window closes
+    check(ns.db.howToDue == true, "how to use: due for a new install")
+    SlashCmdList.SESSIONRECAP("")
+    page = ns.howToPage
+    check(page and page:IsShown() and not SessionRecapWindow:IsShown() and not ns.db.howToDue, "how to use: first, before the window")
+    check(Heads() == "Play as you always do / How is it going? / Taking a break? / Want to start over? / More than one character?", "how to use: its steps: " .. Heads())
+    Close()
+    check(SessionRecapWindow:IsShown(), "how to use: Got it goes on to the window")
+    SessionRecapWindow.how.__scripts.OnClick(SessionRecapWindow.how)
+    check(page:IsShown() and not SessionRecapWindow:IsShown(), "how to use: from its button")
+    Close()
+    SlashCmdList.SESSIONRECAP("")
+    check(not SessionRecapWindow:IsShown() and not page:IsShown(), "how to use: closed, both")
+end
 SlashCmdList.SESSIONRECAP("")
 check(SessionRecapWindow:IsShown(), "/session opens the window")
 SessionRecapWindow.__scripts.OnUpdate(SessionRecapWindow, 1.5)
@@ -115,7 +133,7 @@ check(raw["|cff50d050+21|TInterface\\MoneyFrame\\UI-SilverIcon:0:0:2:0|t|r"] and
 check(ns.CoinText(1234567) == "123|TInterface\\MoneyFrame\\UI-GoldIcon:0:0:2:0|t 45|TInterface\\MoneyFrame\\UI-SilverIcon:0:0:2:0|t 67|TInterface\\MoneyFrame\\UI-CopperIcon:0:0:2:0|t", "coins are written gold, silver, copper")
 local ore = texts["Copper Ore"]
 check(ore and texts["x4"] and texts["No earlier sessions on this character yet."], "and what was looted most")
-check(ore.__color and math.abs(ore.__color[1] - 0.12) < 0.01 and ore.__color[2] == 1, "looted items are named in their quality colour")
+check(ore.__color and math.abs(ore.__color[1] - 0.12) < 0.01 and ore.__color[2] == 1, "looted items are named in their quality color")
 local icons = {}
 for _, f in ipairs(Frames()) do
     if rawget(f, "__texture") == "icon-123" and f.__shown ~= false then icons[#icons + 1] = f end
