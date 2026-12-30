@@ -280,6 +280,7 @@ do
     local function Frame()
         local f = { shown = false, scripts = {}, hooks = {}, events = {} }
         function f:IsShown() return self.shown end
+        function f:IsVisible() return self.shown end
         function f:Show() self.shown = true; for _, fn in ipairs(self.hooks.OnShow or {}) do fn(self) end end
         function f:Hide() self.shown = false; for _, fn in ipairs(self.hooks.OnHide or {}) do fn(self) end end
         function f:SetScript(name, fn) self.scripts[name] = fn end
@@ -327,11 +328,72 @@ do
     check(#list == 1, "touch: still open when the controller comes back, it keeps it")
     w:Hide(); Run()
     check(#list == 0, "touch: and lets go when closed after")
+    -- Where the cursor starts: once per opening, where the window says.
+    do
+        local savedNav, put = SmartNavigation, {}
+        SmartNavigation = { RefreshButtonGroups = function() end, SetTargetButtonForFrame = function(_, _, button) put[#put + 1] = button end }
+        local first = Frame(); first:Show()
+        w.padFirst = function() return first end
+        w:Show(); Run(); Run()
+        check(#put == 1 and put[1] == first, "start: the cursor starts where the window says")
+        Switch(false); Switch(true); Run(); Run()
+        check(#put == 1, "start: back from touch, the cursor isn't moved again")
+        w:Hide(); Run(); w:Show(); Run(); Run()
+        check(#put == 2, "start: opened again, it starts there again")
+        w:Hide(); Run(); w:Show(); Run(); fighting = true; Run()
+        check(#put == 2, "start: never in a fight")
+        fighting = false; w:Hide(); Run()
+        w.padFirst = function() return nil end
+        w:Show(); Run(); Run()
+        check(#put == 2, "start: nothing named, the game picks")
+        w:Hide(); Run()
+        w.padFirst, SmartNavigation = nil, savedNav
+    end
     w:Show(); Run(); Switch(false); w:Hide(); fighting = true; Switch(true); Run()
     check(#list == 1, "touch: never let go in the middle of a fight")
     fighting = false; Fire("PLAYER_REGEN_ENABLED"); Run()
     check(#list == 0, "touch: but as soon as the fight is over")
     for key in pairs({ CreateFrame = 1, InCombatLockdown = 1, InputUtil = 1, GamepadMode = 1, C_Timer = 1 }) do _G[key] = saved[key] end
+end
+
+-- The cursor left on a button that is gone (seen on the Legion Go, 29 Dec 2026).
+do
+    local saved = { SmartNavigation, InCombatLockdown }
+    local shown, put, fight = {}, nil, false
+    InCombatLockdown = function() return fight end
+    SmartNavigation = { RefreshButtonGroups = function() end, SetTargetButtonForFrame = function(_, _, to) put = to end }
+    local function F(parent, x, y, w, h, kind)
+        local f = { kids = {} }
+        shown[f] = true
+        function f:GetParent() return parent end
+        function f:IsVisible() local up = self while up do if not shown[up] then return false end up = up:GetParent() end return true end
+        function f:GetScaledRect() return x, y, w, h end
+        function f:GetRect() return x, y, w, h end
+        function f:GetChildren() return (unpack or table.unpack)(self.kids) end
+        function f:IsObjectType(what) return what == (kind or "Button") end
+        function f:GetScript() end
+        if parent then parent.kids[#parent.kids + 1] = f end
+        return f
+    end
+    local root = F(nil, 0, 0, 800, 600, "Frame")
+    local options, row = F(root, 700, 560, 80, 30), F(root, 10, 300, 300, 40)
+    local page = F(root, 0, 0, 800, 540, "Frame")
+    page.padCover = true
+    local done = F(page, 600, 20, 90, 30)
+    local function Land(from) put = nil; Pad.Collect(root); return Pad.Land(root, from) end
+    Pad.Arrived(options, root); Pad.Arrived(done, root)
+    check(not Land(done) and put == nil, "land: a button still there keeps the cursor")
+    check(Land(row) and put == done, "land: under a page, the cursor comes up onto it")
+    shown[page] = false
+    check(Land(done) and put == options, "land: the page closed, back to the button that opened it")
+    shown[options] = false
+    root.padFirst = function() return row end
+    check(Land(done) and put == row, "land: that one gone too, where the window starts")
+    fight = true
+    check(not Land(done) and put == nil, "land: never in a fight")
+    fight, shown[options] = false, true
+    check(not Land(F(nil, 0, 0, 10, 10)), "land: another window's button is left alone")
+    SmartNavigation, InCombatLockdown = saved[1], saved[2]
 end
 
 if failed > 0 then error(failed .. " D-pad test(s) failed") end

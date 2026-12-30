@@ -140,6 +140,7 @@ function Pad.Collect(root)
         end
     end
     Walk(root, nil, nil, nil)
+    Pad.covered = #covers > 0 and covers or nil
     -- What a shown panel covers can't be reached.
     if #covers > 0 then
         local open = {}
@@ -169,6 +170,7 @@ local function NextRow(row, by)
 end
 
 local last, cameBack
+local recent = {}         -- the last buttons the cursor was on
 function Pad.Work(button, root)
     if not (button and root and Pad.Allowed()) then return end
     local boxes = Pad.Collect(root)
@@ -216,8 +218,50 @@ function Pad.Arrived(button, root)
     end
     if cameBack and cameBack.button ~= button then cameBack = nil end
     last = button
+    recent[#recent + 1] = button
+    if #recent > 8 then table.remove(recent, 1) end
     if button.padList and button.padList.Reveal then pcall(button.padList.Reveal, button.padList, button) end
     Pad.Work(button, root)
+end
+
+-- A button gone from under the cursor (its page was closed, or another page
+-- lies over it): the game leaves its cursor hanging there until the D-pad is
+-- pressed. It goes back to the last button you were on that is still there,
+-- else to where the window says it starts, else to the first one.
+
+local function Under(frame, root)
+    local steps = 0
+    while frame and frame ~= root and steps < 40 do frame, steps = frame.GetParent and frame:GetParent() or nil, steps + 1 end
+    return frame == root
+end
+
+function Pad.Land(root, button)
+    if not Under(button, root) or Fighting() then return false end
+    if not (SmartNavigation and SmartNavigation.SetTargetButtonForFrame) then return false end
+    local open, first = {}, nil
+    for _, box in ipairs(Pad.Collect(root)) do open[box.frame] = true; first = first or box.frame end
+    if button:IsVisible() then
+        -- Only lost when a page lies over it; a row scrolled away is not.
+        if open[button] or button.padList or not Pad.covered then return false end
+        local box, over = Pad.Box(button), false
+        for _, cover in ipairs(Pad.covered) do
+            if box and Inside(cover, box.cx, box.cy) and not Under(button, cover.frame) then over = true end
+        end
+        if not over then return false end
+    end
+    local to
+    for index = #recent, 1, -1 do
+        if not to and recent[index] ~= button and open[recent[index]] then to = recent[index] end
+    end
+    if not to and root.padFirst then
+        local ok, start = pcall(root.padFirst)
+        if ok and start and open[start] then to = start end
+    end
+    to = to or first
+    if not to then return false end
+    pcall(SmartNavigation.RefreshButtonGroups, SmartNavigation, root)
+    pcall(SmartNavigation.SetTargetButtonForFrame, SmartNavigation, root, to)
+    return true
 end
 
 -- Follows the game's cursor on `root` (the add-on's window).
@@ -238,8 +282,10 @@ function Pad.Follow(root)
         if not (SmartNavigation and SmartNavigation.GetCurrentButton and Pad.Allowed()) then return end
         if Pad.PadUI and not Pad.PadUI() then return end
         local ok, button = pcall(SmartNavigation.GetCurrentButton, SmartNavigation)
-        if not (ok and button and button.IsVisible and button:IsVisible()) then return end
+        if not (ok and button and button.IsVisible) then return end
+        if not button:IsVisible() then pcall(Pad.Land, root, button) return end
         if button == lastButton and sameFor < 1 then return end
+        if Pad.covered and select(2, pcall(Pad.Land, root, button)) == true then return end
         lastButton, sameFor = button, 0
         local up = button
         while up and up ~= root do up = up:GetParent() end
@@ -314,6 +360,20 @@ local function LetGo()
     end
 end
 
+-- Where the cursor starts when a window opens: window.padFirst() gives the
+-- button (nil: the game picks). Left alone the game takes the first button it
+-- finds, unless another is both higher and further left.
+function Pad.Start(window)
+    if not (window.padFirst and SmartNavigation and SmartNavigation.SetTargetButtonForFrame and C_Timer and C_Timer.After) then return end
+    C_Timer.After(0, function()
+        if not window:IsVisible() or Fighting() or not PadUI() then return end
+        local ok, first = pcall(window.padFirst)
+        if not (ok and first and first:IsVisible()) then return end
+        pcall(SmartNavigation.RefreshButtonGroups, SmartNavigation, window)
+        pcall(SmartNavigation.SetTargetButtonForFrame, SmartNavigation, window, first)
+    end)
+end
+
 function Pad.Window(window)
     if not window or windows[window] then return end
     windows[window] = { on = false }
@@ -323,6 +383,7 @@ function Pad.Window(window)
         local manager = Manager()
         if not (manager and manager.FrameShown and manager.FrameHidden) then return end
         state.on = pcall(manager.FrameShown, manager, window)
+        if state.on and state.fresh then state.fresh = false; Pad.Start(window) end
     end
     local function Detach(held)
         if not state.on and not held then return end
@@ -340,6 +401,7 @@ function Pad.Window(window)
         window:Hide(); return true
     end
     window:HookScript("OnShow", function()
+        state.fresh = true
         if C_Timer and C_Timer.After then C_Timer.After(0, function() pcall(Attach) end) else pcall(Attach) end
     end)
     window:HookScript("OnHide", function() pcall(Detach, Held(Manager(), window)) end)

@@ -444,3 +444,12 @@ do
     check(ns.fullRedraws == full + 1, "and a hidden window isn't redrawn at all")
     sessionsTab.__scripts.OnClick(sessionsTab)
 end
+
+-- The controller's cursor starts on the open tab, never on New session.
+do
+    local w = SessionRecapWindow
+    check(w.padFirst() == w.sessionsTab, "cursor: starts on Earlier sessions")
+    w.todayTab.__scripts.OnClick(w.todayTab)
+    check(w.padFirst() == w.todayTab, "cursor: or on Today when that is open")
+    w.sessionsTab.__scripts.OnClick(w.sessionsTab)
+end

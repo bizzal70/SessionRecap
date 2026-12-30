@@ -516,6 +516,8 @@ local function CreateWindow()
     sessionsTab = Tab("EARLIER SESSIONS", PADDING, "sessions")
     todayTab = Tab("TODAY, ALL CHARACTERS", PADDING + 200, "today")
     window.sessionsTab, window.todayTab = sessionsTab, todayTab
+    -- The controller's cursor starts on the open tab, not on New session.
+    window.padFirst = function() return ns.db.historyView == "today" and todayTab or sessionsTab end
     -- One row more than the history shows: "+N more" under today's list.
     for index = 1, HISTORY_ROWS + 1 do
         local line = Label(window, "GameFontHighlightSmall")

@@ -1,5 +1,10 @@
 # SessionRecap
 
+## 0.11.1
+
+- **With a controller, the cursor starts on the open tab** (Earlier sessions or Today), not on New session.
+- **Easier to find in the game's addon list:** it now sits under one heading with the other addons, Bizzal's Forever Toolkit.
+
 ## 0.11.0
 
 - **New: How to use.** One short page with pictures: what SessionRecap counts, what happens when you take a break, starting over, and seeing all your characters together. New players see it once, the first time they open the window. Everyone can open it with **How to use** at the top of the window, or `/session how`.
