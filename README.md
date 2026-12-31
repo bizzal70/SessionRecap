@@ -7,12 +7,13 @@ A running tally of your play session: time, money, experience, quests, loot and 
 SessionRecap keeps count while you play, so at any point you can see how the session is going:
 
 - time played (time marked away, and time logged out between two logins, isn't counted)
-- money in, money out, the difference, and money an hour
+- money in, money out, the difference, and the difference an hour
+- what you made an hour: the coins you found plus what your loot is worth, sold or not
 - experience gained, experience per hour, and a level bar with how long the rest of the level will take at this pace
 - levels gained, quests handed in, deaths
 - what you gathered (nodes mined, plants picked, creatures skinned)
 - time spent flying, and how many flights
-- the items you looted most, with their icons
+- the items you looted most, with their icons and what they are worth
 
 It also keeps your last ten sessions on each character, to compare against.
 
@@ -40,10 +41,19 @@ The window's history has two tabs: **Earlier sessions** (this character) and **T
 
 A session belongs to one character. Logging out and back in, or reloading the interface, within 15 minutes carries on the same session (the minutes logged out aren't counted as play time). After a longer break a new one starts, and you get one line in chat about the last one.
 
+## What you made
+
+**Coins found** is money from creatures, chests and quests. **Loot, worth about** is what everything you looted would bring. **Both, an hour** adds the two up over your play time, so you can compare one place or one evening with another.
+
+- Materials count at the auction price when [AuctionMate](https://www.curseforge.com/wow/addons/auctionmate), JunkMate or Auctionator has a recent one. Without those addons, everything counts at what a vendor pays.
+- Gear, recipes, gray items and what is bound to you always count at a vendor's price. So does anything whose auction price is over 30 times that: it's usually one odd listing.
+- Loot counts when you loot it. Selling it, taking money out of the mail, or disenchanting it doesn't count again.
+- What you spend isn't taken off. **Net an hour**, on the left, does that.
+
 ## Good to know
 
 - **Gathering is counted by casts**: each time you mine, pick a herb or skin.
-- **Loot is read from the game's own chat lines**, so it counts what you personally received.
+- **Loot is read from the game's own chat lines**, so it counts what you personally received. What you buy, trade for or take from the mail isn't loot and isn't counted.
 - **Nothing is sent anywhere.** It is all saved on your own computer.
 
 ## Controller

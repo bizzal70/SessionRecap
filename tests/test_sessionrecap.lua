@@ -81,7 +81,7 @@ check(#top == 2 and top[1][1] == "Copper Ore" and top[1][2] == 4 and top[2][1] =
 clock = clock + 1800
 ME.money = 12100; Fire("PLAYER_MONEY")
 check(ns.Seconds(s) == 1800 and ns.XPPerHour(s) == 1900, "experience per hour comes from the time played")
-check(ns.OneLine(s) == "30 min, up 21s, 950 experience, 1 level, 2 quests, 2 nodes mined, 1 plant picked, 3 creatures skinned", "the one-line summary: " .. ns.OneLine(s))
+check(ns.OneLine(s) == "30 min, up 21s, made 52s an hour, 950 experience, 1 level, 2 quests, 2 nodes mined, 1 plant picked, 3 creatures skinned", "the one-line summary: " .. ns.OneLine(s))
 SlashCmdList.SESSIONRECAP("report")
 check(PRINTED[#PRINTED]:find("Deaths: 1.", 1, true) ~= nil, "/session report sums the session up in chat")
 check(ns.MoneyPerHour(s) == 4200, "money an hour comes from the net over the time played")
@@ -452,4 +452,109 @@ do
     w.todayTab.__scripts.OnClick(w.todayTab)
     check(w.padFirst() == w.todayTab, "cursor: or on Today when that is open")
     w.sessionsTab.__scripts.OnClick(w.sessionsTab)
+end
+
+-- 0.12.0: what you made: coins found and what the loot is worth.
+do
+    UnitOnTaxi = function() return false end
+    -- id = { name, quality, stack, vendor, bind }
+    local ITEMS = {
+        [1] = { "Ore", 1, 20, 5, 0 }, [2] = { "Linen", 1, 20, 13, 0 }, [3] = { "Sword", 2, 1, 300, 2 },
+        [4] = { "Scraps", 0, 20, 7, 0 }, [5] = { "Dust", 1, 20, 4, 0 }, [6] = { "Arrow", 1, 200, 1, 0 },
+        [7] = { "Relic", 1, 20, 50, 1 }, [8] = { "Token", 1, 20, 0, 0 }, [9] = { "Cheap", 1, 20, 50, 0 },
+    }
+    local loaded = { true, true, true, true, true, true, true, true, true }
+    C_Item.GetItemInfo = function(l)
+        local id = tonumber(l:match("item:(%d+)"))
+        local i = loaded[id] and ITEMS[id]
+        if i then return i[1], l, i[2], 1, 1, "", "", i[3], "", 1, i[4], 7, 0, i[5], 0, nil, true, "" end
+    end
+    local function L(id) return "|cffffffff|Hitem:" .. id .. "::::::::5:::::|h[" .. ITEMS[id][1] .. "]|h|r" end
+    local function Loot(id, count, how)
+        Fire("CHAT_MSG_LOOT", ("You receive %s: "):format(how or "loot") .. L(id) .. (count and ("x" .. count) or "") .. ".")
+    end
+    local function Pay(change) ME.money = ME.money + change; Fire("PLAYER_MONEY") end
+    ME.money = 100000; Fire("PLAYER_MONEY")
+    ns.StartNewSession()
+    local s = ns.char.current
+
+    -- On its own: vendor prices.
+    Loot(1, 10); Loot(3); Pay(200)
+    local found, worth, made = ns.Made(s)
+    check(found == 200 and worth == 350 and made == nil and not s.auction, "made: coins and loot at vendor prices, without any other addon")
+    clock = clock + 1800; ns.Touch()
+    check(select(3, ns.Made(s)) == 1100, "made: both, an hour")
+
+    -- With auction prices.
+    local PRICES = { [1] = 100, [2] = 250000, [3] = 5000, [4] = 90, [7] = 900, [8] = 900, [9] = 20 }
+    AuctionMate_PriceOf = function(id) return PRICES[id] end
+    ns.PriceLoot(s, true)
+    check(ns.LootWorth(s, "Ore") == 1000 and s.auction, "made: a material counts at its auction price")
+    check(ns.LootWorth(s, "Sword") == 300, "made: gear at a vendor's")
+    Loot(2, 2); Loot(4); Loot(7); Loot(8); Loot(9)
+    check(ns.LootWorth(s, "Linen") == 26, "made: an unbelievable listing is left out")
+    check(ns.LootWorth(s, "Scraps") == 7 and ns.LootWorth(s, "Relic") == 50 and ns.LootWorth(s, "Token") == 0 and ns.LootWorth(s, "Cheap") == 50,
+        "made: gray and bound items at a vendor's, never under a vendor's price")
+    JunkMate_AuctionPrice = function(id) return id == 2 and 20 or nil end
+    ns.PriceLoot(s, true)
+    check(ns.LootWorth(s, "Linen") == 40, "made: the next addon's price is asked when the first can't be believed")
+    AuctionMate_PriceOf = function() error("broken") end
+    check(pcall(ns.PriceLoot, s, true), "made: another addon's error is not ours")
+    AuctionMate_PriceOf = function(id) return PRICES[id] end
+
+    -- Nothing twice: selling, mail, buying.
+    for show, closed in pairs({ MERCHANT_SHOW = "MERCHANT_CLOSED", MAIL_SHOW = "MAIL_CLOSED", TRADE_SHOW = "TRADE_CLOSED",
+        AUCTION_HOUSE_SHOW = "AUCTION_HOUSE_CLOSED", BANKFRAME_OPENED = "BANKFRAME_CLOSED" }) do
+        local before, earned = s.found, s.earned
+        Fire(show); Pay(500); Loot(6, 200, "item"); Fire(closed); Pay(70)
+        check(s.found == before and s.earned == earned + 570 and s.loot.Arrow == nil, "made: nothing found, nothing looted at " .. show)
+        clock = clock + 3; Pay(5)
+        check(s.found == before + 5, "made: and found money counts again after it")
+    end
+
+    -- Disenchanting what was looted.
+    worth = select(2, ns.Made(s))
+    Fire("UNIT_SPELLCAST_SUCCEEDED", "player", "c", 13262); clock = clock + 4
+    Loot(5, 3); Fire("LOOT_CLOSED")
+    check(s.loot.Dust == 3 and select(2, ns.Made(s)) == worth, "made: what disenchanting gives is listed, but adds nothing")
+    clock = clock + 5; Loot(5)
+    check(ns.LootWorth(s, "Dust") == 4, "made: dust that is looted does count")
+
+    -- An item the game hasn't loaded yet.
+    loaded[6] = false; Loot(6, 10)
+    check(s.each.Arrow == nil and ns.LootWorth(s, "Arrow") == 0, "made: no price while the game hasn't loaded the item")
+    loaded[6] = true; ns.PriceLoot(s)
+    check(ns.LootWorth(s, "Arrow") == 10, "made: and priced as soon as it has")
+
+    -- In the window, in chat, in the history.
+    local function Texts()
+        local all = {}
+        for _, f in ipairs(Frames()) do
+            local t = rawget(f, "__text")
+            if t then all[#all + 1] = (t:gsub("|T.-|t", "$"):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
+        end
+        return " / " .. table.concat(all, " / ") .. " / "
+    end
+    if SessionRecapWindow:IsShown() then SessionRecapWindow:Hide() end
+    SlashCmdList.SESSIONRECAP("")
+    local shown = Texts()
+    for _, text in ipairs({ "WHAT YOU MADE", "Coins found", "Loot, worth about", "Both, an hour", "Net an hour", "WORTH", "10$",
+        "Materials at auction prices, the rest at a vendor's." }) do
+        check(shown:find(" / " .. text .. " / ", 1, true), "made: the window says " .. text)
+    end
+    local before = #PRINTED
+    SlashCmdList.SESSIONRECAP("report")
+    local said = table.concat(PRINTED, " | ", before + 1)
+    check(said:find("You made: 2s 25c in coins and loot worth about ", 1, true), "made: /session report says it: " .. said)
+    ns.StartNewSession()
+    check(ns.char.history[1] == s and ns.OneLine(s):find(", made %d+s %d+c an hour"), "made: kept with the session: " .. ns.OneLine(s))
+
+    -- A session, and a history, from before 0.12.0.
+    ns.char.current = { start = clock - 900, last = clock, earned = 50, spent = 0, xp = 0, levels = 0, quests = 0, deaths = 0, loot = { Ore = 3 }, gathers = {} }
+    check(ns.Made(ns.char.current) == nil and ns.OneLine(ns.char.current) == "15 min, up 50c", "made: an older session says nothing about it")
+    Loot(1); Pay(10)
+    check(ns.char.current.loot.Ore == 4, "made: and still counts as it did")
+    ns.RefreshWindow()
+    check(Texts():find("Counted from your next session on.", 1, true), "made: and the window says when it starts")
+    AuctionMate_PriceOf, JunkMate_AuctionPrice = nil, nil
 end

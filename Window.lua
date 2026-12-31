@@ -29,7 +29,7 @@ end
 -- textures, so it ships no image files. The window grows with its history.
 
 local ACCENT_R, ACCENT_G, ACCENT_B = 0.85, 0.63, 0.40
-local WIDTH = 560
+local WIDTH = 650
 local HEADER_HEIGHT = 38
 local PADDING = 14
 local LINE = 20
@@ -43,7 +43,7 @@ local STATS = {
     { key = "earned", label = "Money in" },
     { key = "spent", label = "Money out" },
     { key = "net", label = "Net" },
-    { key = "moneyRate", label = "Money an hour" },
+    { key = "moneyRate", label = "Net an hour" },
     { key = "xp", label = "Experience" },
     { key = "rate", label = "Experience an hour" },
     { key = "levels", label = "Levels gained" },
@@ -55,7 +55,7 @@ local STATS = {
 
 local GREY = "|cff808080"
 local window
-local statValues, lootLabels, historyLabels = {}, {}, {}
+local statValues, lootLabels, historyLabels, madeValues = {}, {}, {}, {}
 local xpBar, restedBar, levelText, paceText
 local historyTop
 local sessionsTab, todayTab
@@ -156,6 +156,26 @@ local function ItemLook(link)
     if ok then return icon, r, g, b end
 end
 
+-- Under the loot: coins found, what the loot is worth, and both an hour.
+local function RefreshMade(session)
+    local found, worth, made = ns.Made(session)
+    local function Coins(copper) return copper and copper > 0 and ns.CoinText(ns.Round(copper)) or (GREY .. "0|r") end
+    if not found then
+        for _, key in ipairs({ "found", "worth", "made" }) do madeValues[key]:SetText(GREY .. "-|r") end
+        madeValues.note:SetText("Counted from your next session on.")
+        return
+    end
+    madeValues.found:SetText(Coins(found))
+    madeValues.worth:SetText(Coins(worth))
+    madeValues.made:SetText(made and ("|cff50d050" .. ns.CoinText(ns.Round(made)) .. "|r") or (GREY .. "-|r"))
+    if not made and ns.Seconds(session) < 300 then
+        madeValues.note:SetText("An hour's figure shows after 5 minutes.")
+    else
+        madeValues.note:SetText(session.auction and "Materials at auction prices, the rest at a vendor's."
+            or "Loot at what a vendor pays.")
+    end
+end
+
 -- Progress through the level, and how long the rest will take at this pace.
 local function RefreshLevel(session)
     local ok, xp, xpMax, level, rested = pcall(function()
@@ -237,6 +257,7 @@ local function RefreshClock()
     for _, key in ipairs(CLOCK_STATS) do
         statValues[key]:SetText(StatText(key, session))
     end
+    RefreshMade(session)
     RefreshLevel(session)
     -- Today's lines carry today's play time.
     if ns.db.historyView == "today" then RefreshHistory() end
@@ -250,6 +271,8 @@ local function Refresh()
         statValues[stat.key]:SetText(StatText(stat.key, session))
     end
 
+    ns.PriceLoot(session)
+    RefreshMade(session)
     local top = ns.TopLoot(session, LOOT_ROWS)
     for index = 1, LOOT_ROWS do
         local entry, row = top[index], lootLabels[index]
@@ -260,10 +283,13 @@ local function Refresh()
             row.name:SetText(entry[1])
             row.name:SetTextColor(r or 1, g or 1, b or 1)
             row.count:SetText("x" .. entry[2])
+            local worth = ns.LootWorth(session, entry[1])
+            row.worth:SetText(worth > 0 and ns.CoinText(ns.Round(worth)) or "")
         else
             row.icon:Hide()
             row.name:SetText(index == 1 and (GREY .. "Nothing yet|r") or "")
             row.count:SetText("")
+            row.worth:SetText("")
         end
     end
 
@@ -442,12 +468,32 @@ local function CreateWindow()
         icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
         local name = Label(window, "GameFontHighlightSmall")
         name:SetPoint("TOPLEFT", lootLeft + 22, y)
-        name:SetWidth(WIDTH - lootLeft - PADDING - 72)
+        name:SetWidth(WIDTH - lootLeft - PADDING - 22 - 142)
         local count = Label(window, "GameFontHighlightSmall", "RIGHT")
-        count:SetPoint("TOPRIGHT", -PADDING, y)
+        count:SetPoint("TOPRIGHT", -PADDING - 96, y)
         count:SetTextColor(0.72, 0.72, 0.72)
-        lootLabels[index] = { icon = icon, name = name, count = count }
+        local worth = Label(window, "GameFontHighlightSmall", "RIGHT")
+        worth:SetPoint("TOPRIGHT", -PADDING, y)
+        lootLabels[index] = { icon = icon, name = name, count = count, worth = worth }
     end
+    local worthHeading = Heading("WORTH", 0, top)
+    worthHeading:ClearAllPoints()
+    worthHeading:SetPoint("TOPRIGHT", -PADDING, top)
+
+    -- What you made, in the room under the loot.
+    Heading("WHAT YOU MADE", lootLeft, top - 4 - (LOOT_ROWS + 1) * LINE - 2)
+    for index, line in ipairs({ { "found", "Coins found" }, { "worth", "Loot, worth about" }, { "made", "Both, an hour" } }) do
+        local y = top - 4 - (LOOT_ROWS + 1 + index) * LINE
+        local name = Label(window, "GameFontHighlightSmall")
+        name:SetPoint("TOPLEFT", lootLeft, y)
+        name:SetText(line[2])
+        name:SetTextColor(0.72, 0.72, 0.72)
+        local value = Label(window, "GameFontHighlight", "RIGHT")
+        value:SetPoint("TOPRIGHT", -PADDING, y)
+        madeValues[line[1]] = value
+    end
+    madeValues.note = Label(window, "GameFontDisableSmall")
+    madeValues.note:SetPoint("TOPLEFT", lootLeft, top - 4 - (LOOT_ROWS + 5) * LINE)
 
     -- Progress through the level: experience in purple over rested in blue,
     -- as on the game's own experience bar.
@@ -550,6 +596,7 @@ function ns.ToggleWindow()
     elseif not ns.HowToFirst(window) then
         ns.Touch()
         ResetNewButton()
+        ns.PriceLoot(ns.char.current, true)      -- at today's prices
         Refresh()
         window:Show()
     end
@@ -569,7 +616,7 @@ ns.HOWTO = {
         Step("INV_Misc_PocketWatch_01", "Play as you always do",
             "SessionRecap counts your time, gold, experience, quests and loot by itself, from when you log in.")
         Step("INV_Misc_Coin_02", "How is it going?",
-            "Open SessionRecap's window any time. You'll see what you earn per hour, and what you looted most.")
+            "Open SessionRecap's window any time. You'll see what you made an hour: the coins you found, and what your loot is worth, sold or not.")
         Step("INV_Misc_PocketWatch_02", "Taking a break?",
             "Log back in within 15 minutes and your session carries on. After that, a new one starts by itself.")
         Step("INV_Misc_Note_01", "Want to start over?",

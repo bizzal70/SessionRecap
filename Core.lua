@@ -90,6 +90,11 @@ function ns.Money(copper)
     return table.concat(parts, " ")
 end
 
+-- An estimate, without the small change: no copper from a gold up.
+function ns.Round(copper)
+    return copper >= 10000 and math.floor(copper / 100 + 0.5) * 100 or copper
+end
+
 -- 12345 copper -> "1 (gold coin) 23 (silver coin) 45 (copper coin)", as the
 -- game itself shows money.
 local COIN = "|TInterface\\MoneyFrame\\UI-%sIcon:0:0:2:0|t"
@@ -135,7 +140,123 @@ end
 local function NewSession()
     local now = time()
     return { start = now, last = now, earned = 0, spent = 0, xp = 0, levels = 0,
-        quests = 0, deaths = 0, loot = {}, lootLinks = {}, gathers = {}, flying = 0, flights = 0 }
+        quests = 0, deaths = 0, loot = {}, lootLinks = {}, gathers = {}, flying = 0, flights = 0,
+        -- What was made (below): coins found, a price for one of each item
+        -- looted, and how many of them are left out of the sum.
+        found = 0, each = {}, leftOut = {} }
+end
+
+---------------------------------------------------------------------------
+-- What you made: coins found, and what the loot is worth
+---------------------------------------------------------------------------
+
+-- Loot counts when it is looted, so selling it later doesn't count again:
+-- money that comes in at a vendor, the mail, the auction house, a trade or
+-- the bank isn't "found", and items that come in there aren't loot (the
+-- game says "You receive item" for bought ones too).
+local TILLS = {
+    MERCHANT_SHOW = "MERCHANT_CLOSED", MAIL_SHOW = "MAIL_CLOSED", TRADE_SHOW = "TRADE_CLOSED",
+    AUCTION_HOUSE_SHOW = "AUCTION_HOUSE_CLOSED", BANKFRAME_OPENED = "BANKFRAME_CLOSED",
+}
+local TILL_GRACE = 2          -- seconds after closing it: the last of it may still come in
+local openTills, tillClosed = {}, nil
+
+local function AtTill()
+    return next(openTills) ~= nil or (tillClosed ~= nil and time() - tillClosed <= TILL_GRACE)
+end
+
+-- What comes out of a disenchanted item was counted as that item.
+local DISENCHANT = 13262
+local DISENCHANT_LOOT = 30    -- seconds its loot window may stay open
+local disenchantUntil
+
+-- An auction price over this many times a vendor's is one seller's joke,
+-- not a price (Linen Cloth at 25 gold, seen 30 December 2026).
+local BELIEVABLE = 30
+local FRESH_DAYS = 30
+
+local function Price(value)
+    return Usable(value) and type(value) == "number" and value > 0 and value or nil
+end
+
+local function AuctionPrice(id, link)
+    local prices = {}
+    for _, ask in ipairs({ "AuctionMate_PriceOf", "JunkMate_AuctionPrice" }) do
+        if type(_G[ask]) == "function" then
+            local ok, each = pcall(_G[ask], id, link)
+            prices[#prices + 1] = ok and Price(each) or nil
+        end
+    end
+    local api = type(Auctionator) == "table" and Auctionator.API and Auctionator.API.v1
+    if api and api.GetAuctionPriceByItemID then
+        local ok, each = pcall(api.GetAuctionPriceByItemID, "SessionRecap", id)
+        local okAge, days
+        if api.GetAuctionAgeByItemID then okAge, days = pcall(api.GetAuctionAgeByItemID, "SessionRecap", id) end
+        if not (okAge and type(days) == "number" and days > FRESH_DAYS) then
+            prices[#prices + 1] = ok and Price(each) or nil
+        end
+    end
+    return prices
+end
+
+-- Copper for one, and whether that is an auction price. 0 when it can't be
+-- sold; nil while the game hasn't loaded the item. Materials and the like
+-- count at the auction price; gear, recipes, gray items and what is bound
+-- to you at a vendor's, where one odd listing can't bend the figure.
+function ns.ItemWorth(link)
+    local id = type(link) == "string" and tonumber(link:match("item:(%d+)"))
+    if not id then return 0 end
+    if not (C_Item and C_Item.GetItemInfo) then return end
+    local ok, name, quality, stack, vendor, bind = pcall(function()
+        local n, _, q, _, _, _, _, s, _, _, v, _, _, b = C_Item.GetItemInfo(link)
+        return n, q, s, v, b
+    end)
+    if not ok or not Usable(name) then return end
+    vendor = Price(vendor)
+    if not vendor then return 0 end       -- nothing to check an auction price against
+    local sells = Usable(quality) and quality ~= 0 and Usable(bind) and bind ~= 1 and bind ~= 4
+        and Usable(stack) and type(stack) == "number" and stack > 1
+    if sells then
+        for _, each in ipairs(AuctionPrice(id, link)) do
+            if each <= vendor * BELIEVABLE then
+                if each > vendor then return each, true end
+                break
+            end
+        end
+    end
+    return vendor
+end
+
+-- Prices the loot that has none yet; all of it again with `again` (the
+-- window opening). A price the game can't give right now stays as it was.
+function ns.PriceLoot(session, again)
+    if not session.each then return end
+    for name in pairs(session.loot) do
+        if again or session.each[name] == nil then
+            local each, auction = ns.ItemWorth(session.lootLinks and session.lootLinks[name])
+            if each then
+                session.each[name] = each
+                if auction then session.auction = true end
+            end
+        end
+    end
+end
+
+-- What this session's loot of that name is worth: 0 when nothing.
+function ns.LootWorth(session, name)
+    if not session.each then return 0 end
+    local count = (session.loot[name] or 0) - (session.leftOut and session.leftOut[name] or 0)
+    return math.max(0, count) * (session.each[name] or 0)
+end
+
+-- Coins found, the loot's worth, and both an hour (nil before 5 minutes, or
+-- while it's nothing). Nil for a session from before this was counted.
+function ns.Made(session)
+    if not session.found then return end
+    local worth = 0
+    for name in pairs(session.loot or {}) do worth = worth + ns.LootWorth(session, name) end
+    local seconds, both = ns.Seconds(session), session.found + worth
+    return session.found, worth, seconds >= 300 and both > 0 and both / seconds * 3600 or nil
 end
 
 -- Time on flight paths: checked once a second (the game says whether the
@@ -322,6 +443,7 @@ function handlers.PLAYER_MONEY()
         local session = ns.char.current
         if change > 0 then
             session.earned = session.earned + change
+            if session.found and not AtTill() then session.found = session.found + change end
             ns.AddToday("earned", change)
         else
             session.spent = session.spent - change
@@ -374,6 +496,7 @@ end
 -- cast or loot): the window isn't redrawn for it.
 function handlers.UNIT_SPELLCAST_SUCCEEDED(unit, _, spellID)
     if unit ~= "player" or not Usable(spellID) then return false end
+    if spellID == DISENCHANT then disenchantUntil = time() + DISENCHANT_LOOT return false end
     AddLocalGathers()
     local name = C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(spellID)
     local what = Usable(name) and GATHERS[name]
@@ -410,6 +533,8 @@ function handlers.CHAT_MSG_LOOT(message)
     for _, pattern in ipairs(lootPatterns) do
         local item, count = message:match(pattern)
         if item then
+            -- Bought, or out of the mail: not loot.
+            if AtTill() then return false end
             seen.lootMatched = seen.lootMatched + 1
             -- The item arrives as a link; its name is the part in brackets.
             local name = item:match("%[(.-)%]") or item
@@ -420,11 +545,31 @@ function handlers.CHAT_MSG_LOOT(message)
                 session.lootLinks = session.lootLinks or {}
                 session.lootLinks[name] = item
             end
+            if session.each then
+                if disenchantUntil and time() <= disenchantUntil then
+                    session.leftOut[name] = (session.leftOut[name] or 0) + (tonumber(count) or 1)
+                end
+                ns.PriceLoot(session)
+            end
             return true
         end
     end
     -- Not the player's own loot, or worded in a way the patterns miss.
     seen.lastUnmatched = message
+    return false
+end
+
+for show, closed in pairs(TILLS) do
+    handlers[show] = function() openTills[closed] = true return false end
+    handlers[closed] = function()
+        -- The game can say it closed without its having been open.
+        if openTills[closed] then openTills[closed], tillClosed = nil, time() end
+        return false
+    end
+end
+
+function handlers.LOOT_CLOSED()
+    if disenchantUntil then disenchantUntil = math.min(disenchantUntil, time() + TILL_GRACE) end
     return false
 end
 
@@ -518,6 +663,8 @@ function ns.OneLine(session)
     if session.earned > 0 or session.spent > 0 then
         parts[#parts + 1] = (net >= 0 and "up " or "down ") .. ns.Money(net)
     end
+    local _, _, made = ns.Made(session)
+    if made then parts[#parts + 1] = "made " .. ns.Money(ns.Round(made)) .. " an hour" end
     if session.xp > 0 then
         parts[#parts + 1] = ns.Number(session.xp) .. " experience"
     end
@@ -539,6 +686,11 @@ local function PrintReport()
         local perHour = ns.MoneyPerHour(session)
         ns.Print(("Money: %s in, %s out%s."):format(ns.Money(session.earned), ns.Money(session.spent),
             perHour and ((", %s %s an hour"):format(perHour >= 0 and "up" or "down", ns.Money(perHour))) or ""))
+    end
+    local found, worth, made = ns.Made(session)
+    if found and found + worth > 0 then
+        ns.Print(("You made: %s in coins and loot worth about %s%s."):format(ns.Money(found), ns.Money(ns.Round(worth)),
+            made and (", " .. ns.Money(ns.Round(made)) .. " an hour") or ""))
     end
     local rate = ns.XPPerHour(session)
     if rate then
@@ -672,7 +824,10 @@ frame:SetScript("OnEvent", function(self, event, ...)
             end
         end
         -- Keeps the session's end time fresh even when nothing happens.
-        C_Timer.NewTicker(HEARTBEAT_SECONDS, Touch)
+        C_Timer.NewTicker(HEARTBEAT_SECONDS, function()
+            Touch()
+            ns.Try("PriceLoot", ns.PriceLoot, ns.char.current)
+        end)
         C_Timer.NewTicker(1, function() ns.Try("FlightTick", ns.FlightTick, 1) end)
         return
     end

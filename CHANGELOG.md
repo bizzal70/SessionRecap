@@ -1,5 +1,13 @@
 # SessionRecap
 
+## 0.12.0
+
+- **New: what you made an hour, loot included.** Under Most looted, the window now adds up the coins you found and what your loot is worth, whether you've sold it yet or not. Good for comparing two places to farm: your earlier sessions show it too, from now on.
+- **Each of your most looted items shows what it's worth.** Materials count at the auction price when AuctionMate, JunkMate or Auctionator has one, and at what a vendor pays without them. Gear, recipes and gray items always count at a vendor's price.
+- Nothing counts twice: selling your loot, taking money from the mail or disenchanting what you looted adds nothing. An auction price over 30 times what a vendor pays is left out, so one silly listing can't bend the figure.
+- **Fixed: things you buy no longer count as looted.** Arrows, thread and vials from a vendor, and items from the mail, were in Most looted.
+- "Money an hour" is now called **Net an hour**: it's what your purse gained, with what you spent taken off.
+
 ## 0.11.1
 
 - **With a controller, the cursor starts on the open tab** (Earlier sessions or Today), not on New session.
